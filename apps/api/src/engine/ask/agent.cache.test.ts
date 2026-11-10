@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { UIMessage } from "ai";
 import { scopeFor } from "@falkon/shared";
 import { fakeUsageStore } from "../../../../../packages/shared/src/usage.fake";
 import { toolDeps } from "../tools";
@@ -16,7 +17,7 @@ import { meter } from "./usage";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ask-cache-"));
 const REPO = "fixtures.test/atlas";
 const DAY = "2026-11-10";
-const user = (text: string) => ({ id: `u-${text}`, role: "user" as const, parts: [{ type: "text" as const, text }] });
+const user = (text: string): UIMessage => ({ id: `u-${text}`, role: "user" as const, parts: [{ type: "text" as const, text }] });
 before(() => {
   process.env.ANTHROPIC_API_KEY = "test";
   fs.writeFileSync(path.join(dir, "a.txt"), "hello\n");
@@ -28,7 +29,7 @@ const read = { tool: "read_file", args: { repo: REPO, path: "a.txt", ref: "WORKT
 const MARK = { type: "ephemeral" };
 const marks = (body: unknown) => JSON.stringify(body).match(/"cache_control"/g)?.length ?? 0;
 
-async function drain(turns: unknown[], model: { provider: string; model: string; baseUrl: string }, messages = [user("What does it do?")]) {
+async function drain(model: { provider: string; model: string; baseUrl: string }, messages: UIMessage[] = [user("What does it do?")]) {
   const store = fakeUsageStore();
   meter.store = store;
   meter.now = () => new Date(`${DAY}T12:00:00Z`);
@@ -45,7 +46,7 @@ const lastBlock = (m: { content: unknown }) => (Array.isArray(m.content) ? m.con
 
 test("anthropic: step one marks the system prompt and the one message, and nothing else", async () => {
   const fake = await fakeAnthropic([{ text: "<!--answer-->\nok" }]);
-  await drain([], { provider: "anthropic", model: "m", baseUrl: fake.url });
+  await drain({ provider: "anthropic", model: "m", baseUrl: fake.url });
   fake.close();
   const body = fake.requests[0]!;
   assert.equal(body.messages.length, 1);
@@ -56,7 +57,7 @@ test("anthropic: step one marks the system prompt and the one message, and nothi
 
 test("anthropic: a later step marks the newest message (the tool result) and the older marker is gone", async () => {
   const fake = await fakeAnthropic([read, { text: "<!--answer-->\nok" }]);
-  await drain([], { provider: "anthropic", model: "m", baseUrl: fake.url });
+  await drain({ provider: "anthropic", model: "m", baseUrl: fake.url });
   fake.close();
   const [one, two] = fake.requests as [typeof fake.requests[0], typeof fake.requests[0]];
   assert.ok(two.messages.length > one.messages.length);
@@ -67,8 +68,8 @@ test("anthropic: a later step marks the newest message (the tool result) and the
 
 test("a conversation of several messages marks only the newest one", async () => {
   const fake = await fakeAnthropic([{ text: "<!--answer-->\nok" }]);
-  const earlier = { id: "a", role: "assistant" as const, parts: [{ type: "text" as const, text: "<!--answer-->\nearlier" }] };
-  await drain([], { provider: "anthropic", model: "m", baseUrl: fake.url }, [user("first"), earlier, user("second")]);
+  const earlier: UIMessage = { id: "a", role: "assistant", parts: [{ type: "text" as const, text: "<!--answer-->\nearlier" }] };
+  await drain({ provider: "anthropic", model: "m", baseUrl: fake.url }, [user("first"), earlier, user("second")]);
   fake.close();
   const body = fake.requests[0]!;
   assert.equal(body.messages.length, 3);
@@ -79,7 +80,7 @@ test("a conversation of several messages marks only the newest one", async () =>
 test("cached input tokens of an anthropic reply land in the Product's usage row", async () => {
   const turns: AnthropicTurn[] = [{ ...read, usage: { in: 100, cached: 40, out: 5 } }, { text: "<!--answer-->\nok", usage: { in: 50, cached: 90, out: 6 } }];
   const fake = await fakeAnthropic(turns);
-  const store = await drain([], { provider: "anthropic", model: "m", baseUrl: fake.url });
+  const store = await drain({ provider: "anthropic", model: "m", baseUrl: fake.url });
   fake.close();
   assert.equal((await store.get("alpha", DAY)).cachedInputTokens, 130);
 });
@@ -87,7 +88,7 @@ test("cached input tokens of an anthropic reply land in the Product's usage row"
 test("openai-compatible bodies carry no cache marker and no provider options", async () => {
   const turns: Turn[] = [{ ...read }, { text: "<!--answer-->\nok" }];
   const fake = await fakeOpenAi(turns);
-  await drain([], { provider: "openai-compatible", model: "m", baseUrl: fake.url });
+  await drain({ provider: "openai-compatible", model: "m", baseUrl: fake.url });
   fake.close();
   assert.equal(fake.requests.length, 2);
   assert.equal(marks(fake.requests), 0);
