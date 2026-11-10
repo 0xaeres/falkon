@@ -1198,6 +1198,19 @@ First cycle of the roadmap timebox (platform D199, ends 2026-12-14). Fake model 
 - Budget: about 1.0M subagent tokens and 5 hours (recent cycles used 0.5M to 0.9M for three or four standard slices).
 - Not in this cycle: the checked-evidence shape and `finder` role (D233), `find_code`, any paid run.
 
+### Cycle 25 results (built on `loop/falkon-enterprise-c25`, tip `1bef40b`; awaiting gate 2)
+
+Base verification (`15a0251`): typecheck green; contracts 27, shared 332, ui 44 and 119, backend 94 (20 skipped), api 348 (14 skipped); no pre-existing failures.
+
+- S103 kept (merge `f79779f`): tier on only with the flag, a usable model and the Product column not `false`; registration matrix of 7 tier states by 4 git and history flag combinations; one config load per MCP session start (review fix round); a failed load logs one line and keeps the tier off. `tests/contract/models-empty.json` deleted (unreachable now).
+- S105 kept (merge `8b59a91`): `ModelUsage` one row per Product per UTC day, atomic upsert; daily cap refuses before any model call and before the chat row, 429 with `retry-after`; per-call token cap checked between steps and time cap by abort; status carries today's usage. Postgres adapter verified against a throwaway Postgres 17 (3 of 3 contract tests). Accepted: a step cut off by the time cap or a client cancel is not counted (the provider reports no usage for it); a step can overshoot the call token cap.
+- S106 kept (merge `6cdcbfe`): `providerOptions.anthropic.cacheControl` (ephemeral) on the static system message, the newest message, and, after the review fix round, the last tool message already in its final stubbed form, so search-heavy runs still read their prefix; at most 3 markers; OpenAI-style bodies unchanged; cache reads reach `cachedInputTokens`. Caching effect on real providers unmeasured (D232: first paid `find_code` run).
+- S104 kept (merge `1bef40b`): `PATCH /ui/products/:slug/agent-tools` (`false` or `null`), `status.agentTools` and the settings switch, usage card on the status page. Open should-fix: on a cache miss the status path loads the config three times (tier twice, cap once) instead of once; a config load failure shows "off at the operator level". The builder hung waiting on its own test run and was stopped; verified from its last commit.
+
+Tip verification (`1bef40b`): frozen install, typecheck green; contracts 28, shared 340, ui 45 and 127, backend 94 (20 skipped), api 387 (17 skipped, all 404 pass with Postgres); 0 failures. Diff against `main`: 49 files, +1551/-109; `apps/ui` 7 intended files.
+
+Running total: about 1.17M subagent tokens of the 1.0M budget (S103 330k, S105 280k, S106 350k, S104 190k, tip check 20k); about 3.5 hours.
+
 ## Next
 
 Direction changed 2026-11-09 (human grill): see `.scratch/falkon-platform/spec.md`. This spec stays current until **2026-12-14** to finish the roadmap after cycle 19 in a hard timebox (platform D199): agent tier foundation, vanilla search parity, `find_code`, Ask loop robustness, `research`, then `explain_change` and `impact`. The aggregation sandbox (D169) is dropped. Paid evaluation budget is now $5 per cycle (platform D200 amends D178). A SCIP spike runs in parallel (platform D201). On 2026-12-14 the platform spec becomes current.
