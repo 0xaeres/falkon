@@ -9,6 +9,7 @@ export interface ProductRow {
   description: string | null;
   definition: unknown;
   repoNames: string[];
+  agentTools?: boolean | null;
   createdAt: Date;
   updatedAt: Date;
 }
