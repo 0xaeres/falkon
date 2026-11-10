@@ -6,9 +6,10 @@ import { AskError } from "./errors";
 import { answerPart, sourcesOf, toPortableMarkdown } from "./answer";
 import { createMessageStream } from "./agent";
 import { breaker, countsAsFailure } from "./breaker";
-import { aiModel, configuredLanguageModels, describeModel, modelKey, toInfo, type LanguageModelConfig, type LanguageModelInfo } from "./models";
+import { aiModel, describeModel, modelKey, modelsAndCaps, toInfo, type AgentCaps, type LanguageModelConfig, type LanguageModelInfo } from "./models";
 import { CHAT_NAME_PROMPT } from "./prompt";
 import { productDeps } from "../tools";
+import { recordUsage, refuseOverDailyCap, spent } from "./usage";
 
 /** The Falkon UI's thread page (FALKON_UI_URL, trailing slash trimmed; unset or empty uses the local default). */
 export const threadUrl = (product: string, id: string) => `${(process.env.FALKON_UI_URL || "http://127.0.0.1:3100").replace(/\/$/, "")}/${encodeURIComponent(product)}/chat/${encodeURIComponent(id)}`;
@@ -23,14 +24,14 @@ export function newChatData(scope: Scope, requested: ChatVisibility | undefined,
 // Lives in errors.ts so http.ts (reached from the MCP path) need not load this module and the `ai` SDK.
 export { AskError };
 
-/** The configured model to use: the requested one, else the first. */
-export async function pickModel(requested?: LanguageModelInfo): Promise<LanguageModelConfig> {
-  const models = await configuredLanguageModels();
+/** The configured model to use (the requested one, else the first) and the usage caps, from one config load. */
+export async function pickModel(requested?: LanguageModelInfo): Promise<{ model: LanguageModelConfig; caps: AgentCaps }> {
+  const { models, caps } = await modelsAndCaps();
   if (models.length === 0) throw new AskError(400, "INVALID_REQUEST_BODY", "No language models are configured. Please configure at least one language model.");
-  if (!requested) return models[0]!;
-  const m = models.find((x) => modelKey(toInfo(x)) === modelKey(requested));
-  if (!m) throw new AskError(400, "INVALID_REQUEST_BODY", `Language model '${requested.provider}/${requested.model}' is not configured.`);
-  return m;
+  if (!requested) return { model: models[0]!, caps };
+  const model = models.find((x) => modelKey(toInfo(x)) === modelKey(requested));
+  if (!model) throw new AskError(400, "INVALID_REQUEST_BODY", `Language model '${requested.provider}/${requested.model}' is not configured.`);
+  return { model, caps };
 }
 
 /** Repo names, checked to exist and to be visible to the caller. */
@@ -42,13 +43,14 @@ export async function resolveRepos(names: string[], scope: Scope) {
   return names;
 }
 
-/** The chat's name from its first question; undefined (the chat keeps its fallback name) while the model's breaker is open or the model is at its cap. Never takes a slot. */
-export async function chatName(question: string, m: LanguageModelConfig) {
+/** The chat's name from its first question; undefined (the chat keeps its fallback name) while the model's breaker is open or the model is at its cap. Never takes a slot. Its usage counts toward `product`'s day (D231). */
+export async function chatName(question: string, m: LanguageModelConfig, product?: string) {
   if (!breaker.allowsNaming(m)) return undefined;
   const { model } = await aiModel(m);
   try {
-    const { text } = await generateText({ model, prompt: CHAT_NAME_PROMPT(question) });
+    const { text, usage } = await generateText({ model, prompt: CHAT_NAME_PROMPT(question) });
     breaker.noted(m, true);
+    await recordUsage(product, spent([usage], "chat name"));
     return text;
   } catch (e) {
     if (countsAsFailure(e)) breaker.noted(m, false);
@@ -80,9 +82,11 @@ async function evidenceFor(product: string, scope: Scope) {
  * agent turn to completion, names the chat, and returns the answer as portable markdown.
  */
 export async function askCodebase(o: { query: string; repos?: string[]; languageModel?: LanguageModelInfo; visibility?: ChatVisibility; scope: Scope; product?: string }) {
-  const model = await pickModel(o.languageModel);
-  // Before the chat row is created: a refused ask leaves nothing behind.
+  const { model, caps } = await pickModel(o.languageModel);
+  // Before any model call and before the chat row is created: a refused ask leaves nothing behind.
+  await refuseOverDailyCap(o.product, caps.dailyTokens);
   const permit = breaker.admit(model);
+  let stopped: "tokens" | "seconds" | undefined;
   let repos: string[], chat: { id: string }, user: UIMessage, postProcess: Awaited<ReturnType<typeof evidenceFor>> | undefined, stream: Awaited<ReturnType<typeof createMessageStream>>;
   let final: UIMessage[] = [];
   try {
@@ -91,12 +95,12 @@ export async function askCodebase(o: { query: string; repos?: string[]; language
     user = { id: randomUUID(), role: "user", parts: [{ type: "text", text: o.query }] };
     // A thread of a Product stores what the UI chat stores (answer and evidence parts), so its page renders the answer.
     postProcess = o.product ? await evidenceFor(o.product, o.scope) : undefined;
-    stream = await createMessageStream({ messages: [user], selectedRepos: repos, scope: o.scope, model, permit, onFinish: (m) => void (final = m), postProcess, audience: "agent" });
+    stream = await createMessageStream({ messages: [user], selectedRepos: repos, scope: o.scope, model, permit, onFinish: (m) => void (final = m), postProcess, audience: "agent", product: o.product, limits: { callTokens: caps.callTokens, callSeconds: caps.callSeconds, onStop: (why) => void (stopped = why) } });
   } catch (e) {
     permit.release();
     throw e;
   }
-  const [, name] = await Promise.all([drain(stream), chatName(o.query, model)]);
+  const [, name] = await Promise.all([drain(stream), chatName(o.query, model, o.product)]);
   // The chat may have been deleted while the agent ran: the answer still returns, without a link.
   const saved = await prisma.chat.update({ where: { id: chat.id }, data: { messages: final as object[], name } }).then(() => true, (e: { code?: string }) => {
     if (e?.code !== "P2025") throw e;
@@ -109,5 +113,6 @@ export async function askCodebase(o: { query: string; repos?: string[]; language
     chatId: chat.id,
     chatUrl: saved && o.product ? threadUrl(o.product, chat.id) : undefined,
     languageModel: await describeModel(model),
+    stopNote: stopped && (stopped === "tokens" ? `Stopped early: this call reached its limit of ${caps.callTokens.toLocaleString("en-US")} tokens.` : `Stopped early: this call reached its limit of ${caps.callSeconds} seconds.`) + " The answer above is only what the agent had by then.",
   };
 }

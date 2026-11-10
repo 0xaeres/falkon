@@ -138,6 +138,9 @@ export interface Config {
   agentTools: { enabled: boolean; dailyTokens: number; callTokens: number; callSeconds: number };
 }
 
+/** The `agentTools` defaults (D163): off, 2,000,000 tokens a Product a UTC day, 200,000 tokens and 120 seconds a call. */
+export const DEFAULT_AGENT_TOOLS: Config["agentTools"] = { enabled: false, dailyTokens: 2_000_000, callTokens: 200_000, callSeconds: 120 };
+
 const require = createRequire(import.meta.url);
 const configSchema = require("../schemas/falkon/config.json");
 /** The schema's `$id`: the `$schema` value the converter writes. */
@@ -198,7 +201,7 @@ export function parseConfig(text: string, source = "config"): Config {
     environmentOverrides: (raw.environmentOverrides as Config["environmentOverrides"]) ?? {},
     models: raw.models as unknown[] | undefined,
     knowledgeBase: knowledgeBaseSchema.parse(raw.knowledgeBase ?? {}),
-    agentTools: { enabled: false, dailyTokens: 2_000_000, callTokens: 200_000, callSeconds: 120, ...(raw.agentTools as Partial<Config["agentTools"]>) },
+    agentTools: { ...DEFAULT_AGENT_TOOLS, ...(raw.agentTools as Partial<Config["agentTools"]>) },
   };
 }
 
