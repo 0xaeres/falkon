@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useSWRConfig, type ScopedMutator } from "swr";
 import { Pencil } from "lucide-react";
-import type { KnowledgeActionRequest } from "@falkon/contracts";
+import type { KnowledgeActionRequest, Status } from "@falkon/contracts";
 import { useWorkspace } from "@/components/layout/workspace-shell";
 import { ProviderLogo } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -36,6 +37,7 @@ import {
 } from "@/components/ui/table";
 import { Notice, Page, PageHeader } from "@/components/ui/primitives";
 import { api, keys } from "@/lib/api/client";
+import { agentToolsNote, saveAgentTools } from "./agent-tools";
 import { knowledgeLine } from "./knowledge";
 
 const ACTIONS = [
@@ -185,6 +187,49 @@ function DangerZone({ id }: { id: string }) {
   );
 }
 
+/** The per-Product agent tools switch: on follows the operator flag, off turns the tier off for this Product. */
+function AgentTools({ id, setting }: { id: string; setting: NonNullable<Status["agentTools"]> }) {
+  const { refreshStatus } = useWorkspace();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const note = agentToolsNote(setting);
+  async function change(on: boolean) {
+    setBusy(true);
+    setError("");
+    setError(await saveAgentTools(id, !on, refreshStatus));
+    setBusy(false);
+  }
+  return (
+    <Card className="col-span-12">
+      <CardHeader>
+        <CardTitle>
+          <h2>Agent tools</h2>
+        </CardTitle>
+        <CardDescription>
+          Let agents connected to this Product ask questions and list models over MCP.
+          {note && <> {note}</>}
+        </CardDescription>
+        <CardAction>
+          <label className="flex min-h-11 min-w-11 cursor-pointer items-center gap-2 px-1 text-sm">
+            {busy && <Spinner className="text-muted-foreground" />}
+            <Switch
+              checked={!setting.off}
+              disabled={busy}
+              onCheckedChange={(on) => void change(on)}
+              aria-label="Agent tools"
+            />
+          </label>
+        </CardAction>
+      </CardHeader>
+      {error && (
+        <Notice tone="err" className="m-5 mt-0 w-auto">
+          {error}
+        </Notice>
+      )}
+    </Card>
+  );
+}
+
 export function SettingsView() {
   const { product, status, refresh } = useWorkspace();
   const [busy, setBusy] = useState("");
@@ -256,6 +301,9 @@ export function SettingsView() {
           </div>
         </dl>
       </Card>
+      {status?.agentTools && (
+        <AgentTools id={product.id} setting={status.agentTools} />
+      )}
       {kb && (
         <Card className="col-span-12">
           <CardHeader className="border-b pb-3">

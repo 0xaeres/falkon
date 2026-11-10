@@ -51,6 +51,19 @@ export const knowledgeStatusSchema = z.object({
   state: z.enum(["off", "no-model", "pending", "scanning", "ready", "budget-exhausted", "failed"]),
   detail: z.string().optional(),
 });
+/** Today's (UTC) server-model usage of the Product against its daily token cap (D231); zeros when it has spent nothing. */
+export const usageStatusSchema = z.object({
+  day: z.string(), // YYYY-MM-DD, UTC
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  calls: z.number(),
+  dailyTokens: z.number(),
+});
+/** The agent-tools setting (D230): `off` is the Product's `agentTools` column being `false`; `operator` and `model` say whether the operator flag is on and a model is configured, so a page can say why the tier is off. */
+export const agentToolsStatusSchema = z.object({ off: z.boolean(), operator: z.boolean(), model: z.boolean() });
+/** `false` turns the tier off for the Product; `null` clears the setting back to following the operator flag. */
+export const agentToolsRequestSchema = z.object({ agentTools: z.literal(false).nullable() });
 export const statusSchema = z.object({
   productId: productIdSchema,
   verdict: z.string(),
@@ -65,6 +78,8 @@ export const statusSchema = z.object({
   gaps: z.array(gapSchema),
   scenario: scenarioSchema,
   knowledge: knowledgeStatusSchema.optional(),
+  usage: usageStatusSchema.optional(),
+  agentTools: agentToolsStatusSchema.optional(),
 });
 export const evidenceSchema = z.object({
   id: z.number().int().positive(),
@@ -190,6 +205,7 @@ export const answerPartSchema = answerSchema.pick({
 export const syncRequestSchema = z.object({ action: z.literal("retry") });
 // Body of POST /ui/products/:slug/knowledge: what the backend is asked to do to one member repository's knowledge base.
 export const knowledgeActionRequestSchema = z.object({ repo: z.string().min(1).max(500), action: z.enum(["scan", "delete", "include"]) });
+export type AgentToolsRequest = z.infer<typeof agentToolsRequestSchema>;
 export type KnowledgeActionRequest = z.infer<typeof knowledgeActionRequestSchema>;
 // The Product event stream (GET /ui/products/:slug/events): server-sent events named by key, each `data` one JSON value of the schema.
 export const productEventSchemas = { status: statusSchema, threads: z.array(threadSummarySchema) };

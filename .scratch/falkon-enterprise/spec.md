@@ -1144,6 +1144,73 @@ Built:
 
 Checks: `pnpm typecheck` exit 0; `pnpm test` exit 0 (contracts 25, eval 137, shared 308, ui 34 and 69, backend 86, api 275). Not run: the originality scan (`ORIGINALITY_REF_DIR` unset); a live model answer (the DeepInfra account had no balance on 2026-11-06), so the UI was checked with a seeded hand-written answer.
 
+## Cycle 25 plan: agent tier foundation (grilled 2026-11-10 with the human; gate 1 approved 2026-11-10)
+
+First cycle of the roadmap timebox (platform D199, ends 2026-12-14). Fake model only: no paid call in this cycle. Base `main` at `c54bd77`.
+
+### Decisions (human, 2026-11-10)
+
+| # | Decision |
+|---|---|
+| D229 | Resolves the open conflict of cycle 19: agent tools are **bounded sub-agent tools** (fixed inputs, their own turn, token and time caps, checked evidence out), not a pipeline (query decomposition, intent router) that replaces the tool surface. `design-review.md` section 4 "Dropped" gets a dated note saying so. |
+| D230 | The per-Product override of D163 is a nullable boolean column `agentTools` on `Product` (null follows the operator flag, `false` turns the tier off for that Product), set from the Product settings page, because Products exist only as database rows since `product-setup-only`. ADR 4.2 T2 is amended in place to say so. |
+| D231 | Metering: a new table holds one row per Product per UTC day (input, output and cached input tokens, calls), incremented atomically. Every server-model call counts except knowledge base scans (they keep their own `tokenBudget`); that includes UI chat and the chat-naming call. The daily cap (D163, 2,000,000 tokens, configurable) applies to MCP agent tools and UI chat alike; over it, both answer with a plain refusal naming the UTC reset time and make no model call. The per-call caps (200,000 tokens, 120 seconds) apply to MCP agent tool calls; UI chat keeps its existing step cap. The Product status reads that Product's single row for today. |
+| D232 | Prompt caching (D173): explicit cache markers for `anthropic` models on the system prompt and the newest message; nothing for OpenAI-style providers, which cache automatically; cached input tokens are recorded for every provider that reports them. Whether DeepInfra caches is checked in the first paid `find_code` run, not assumed. |
+| D233 | The checked-evidence result shape and the `finder` model role move from this cycle to the `find_code` cycle, their first consumer. |
+
+### Slices
+
+**S103. Agent tier switch and the move of `ask_codebase`.** Tier standard. Agent claude. Blocked by: none.
+- Goal: `agentTools.enabled` (operator config, default `false`) and the `Product.agentTools` column decide whether `list_language_models` and `ask_codebase` are registered on `/mcp/<product>`. The tier is on only when the flag is on, a model is usable (`configuredLanguageModels()` non-empty), and the Product's column is not `false`. With the tier off the vanilla list is exactly today's list minus those two tools; the `ask_codebase` MCP **prompt** and `research_codebase` stay vanilla (D165). Contract snapshots are re-recorded once, in this slice, for the tier off and on. README "MCP tools" and "Upgrading" sections gain a release note (the two tools now need `agentTools.enabled`). ADR 4.2 T2 amended per D230; the `design-review.md` note per D229.
+- Done: snapshot tests pass for: tier off (default), flag on without a model, flag on with a model, flag on with a model and the Product column `false`, each combined with the git and history tool flags on and off; the config schema accepts and defaults `agentTools`; the Prisma schema has the column and `pnpm db:generate` succeeds.
+- Scope: `packages/shared/src/config.ts` (+ tests), `packages/db/prisma/schema.prisma`, `apps/api/src/engine/mcp.ts`, `apps/api/src/engine/ask/mcp.*.test.ts`, `tests/contract/*.json` and `snapshot.ts`, `README.md`, `docs/adr/0001-falkon-architecture.md` (4.2 only), `.scratch/falkon-enterprise/design-review.md` (one dated line), and wherever the Product row reaches `createMcpServer` (`apps/api/src/product.ts`, `mcp` route).
+- Shared file: `apps/api/src/engine/mcp.ts` is also touched by the SCIP spike branch (`loop/scip-spike`, a three-line block for `MCP_GRAPH_TOOLS`); keep this slice's edits out of that block.
+- Adversarial cases: Product column `false` with the flag on (tools absent); flag on, model list empty (absent); a config with `agentTools` misspelled or of the wrong type (rejected with a clear message, not silently off); config read on the request path stays behind the existing cached load (no per-request file read).
+- Verify: `pnpm db:generate && pnpm typecheck && pnpm test`; focused `apps/api` MCP contract tests.
+
+**S105. Usage metering and caps.** Tier standard. Agent claude. Blocked by: S103.
+- Goal: per D231. A `ModelUsage` table (product, UTC day, input, output, cached input tokens, calls; unique on product and day) behind a small store with a Postgres adapter and a fake. `agent.ts` records each finished or aborted run's `totalUsage`; the chat-naming call is recorded too. Before any model call, MCP `ask_codebase` and UI chat check today's row against the daily cap and refuse with the reset time when over it. MCP `ask_codebase` aborts at 200,000 tokens or 120 seconds and returns what it has with a stop note. Caps live under `agentTools` in config (`dailyTokens`, `callTokens`, `callSeconds`) with D163's defaults. The Product status API gains today's usage and the cap.
+- Done: tests show atomic increments under concurrent calls, the refusal at and above the cap with no model call made, the UTC day rollover, a run aborted by the per-call caps still recording its usage, a provider reporting no usage counted as zero with one log line, knowledge base scans not counted, and the status read touching one row.
+- Scope: `packages/db/prisma/schema.prisma`, a new usage store in `packages/shared/src/` (+ fake + tests), `apps/api/src/engine/ask/{agent,chat,uiChat}.ts`, `apps/api/src/engine/mcp.ts` (the `ask_codebase` handler only), `apps/api/src/uiProduct.ts` and its status route, `packages/contracts` (status shape), `packages/shared/src/config.ts`.
+- Adversarial cases: two concurrent runs crossing the cap together (both may finish; the next is refused; no lost increments); a cap of exactly the used amount; clock at 23:59:59 and 00:00:00 UTC; stream cancelled by the client; usage fields `undefined`; status for a Product with no row yet (zero, not an error).
+- Verify: `pnpm db:generate && pnpm typecheck && pnpm test`; focused api and shared tests.
+
+**S106. Prompt caching.** Tier standard. Agent claude. Blocked by: S105.
+- Goal: per D232. Read the `claude-api` skill and the installed `@ai-sdk/anthropic` version's types before choosing the option names. Anthropic requests carry cache markers on the system prompt and the newest message of every step; OpenAI-compatible and OpenAI requests are byte-identical to today. Cached input tokens from `totalUsage` go into the usage row from S105.
+- Done: a fake Anthropic endpoint test shows the markers in the request body on step one and on a later step; the existing `fakeOpenAi` tests show OpenAI-compatible bodies unchanged; a fake response with cached tokens lands in the usage row.
+- Scope: `apps/api/src/engine/ask/{agent,models}.ts`, a fake Anthropic test helper next to `fakeOpenAi.ts`, tests.
+- Adversarial cases: a conversation of one message (the system prompt and that message both marked, no double marker); a provider string `anthropic` with a custom `baseUrl`; markers never added to OpenAI-style bodies.
+- Verify: `pnpm typecheck && pnpm test`; focused ask tests.
+
+**S104. Product settings toggle and usage on the status page.** Tier standard. Agent claude. Blocked by: S105.
+- Goal: the Product settings page shows an "Agent tools" toggle (on follows the operator flag, off sets the column to `false`) with a line saying when the operator flag or a model is missing, and the status page shows today's model usage against the daily cap.
+- Done: api tests for the setting route (set, clear, unknown Product 404, wrong body 400); UI unit tests in the existing style (apps/ui has no DOM harness); the toggle is reachable on touch and in the mobile drawer.
+- Scope: `apps/api/src/{ui,uiProduct}.ts` (+ tests), `packages/contracts`, `apps/ui/src/features/status/settings-view.tsx`, the status view, `apps/ui/src/lib/api/client.ts`, the matching Next route file under `apps/ui/src/app/api/`. Do not run a formatter in `apps/ui`.
+- Adversarial cases: toggling while the flag is off (stored, shown as "off at the operator level"); a stale page posting after the Product was deleted (404 shown, no crash).
+- Verify: `pnpm typecheck && pnpm test`; `git diff --stat` shows no unrelated `apps/ui` files.
+
+### Order, limits, budget
+
+- Order: S103, then S105, then S106 and S104 in parallel (disjoint files: S106 touches `ask/agent.ts` and `models.ts`; S104 touches `ui.ts`, `uiProduct.ts` and `apps/ui`; S105 owns `uiProduct.ts` first, so S104 starts after S105 is merged).
+- Agents: Claude only (Codex dropped). Builder and reviewer Sonnet; every brief names `~/.claude/skills/ponytail/SKILL.md`, "commit after every green phase", "run git only inside your worktree", and the absolute path of this spec in the main checkout.
+- The loop may decide alone: test layout, names inside the slice scope, refusal wording within D231.
+- It must stop for: any new npm dependency; a schema change beyond the two named; any edit inside the SCIP spike's block of `mcp.ts`; any paid model call; changes to evaluation data; push or pull request.
+- Budget: about 1.0M subagent tokens and 5 hours (recent cycles used 0.5M to 0.9M for three or four standard slices).
+- Not in this cycle: the checked-evidence shape and `finder` role (D233), `find_code`, any paid run.
+
+### Cycle 25 results (built on `loop/falkon-enterprise-c25`, tip `1bef40b`; awaiting gate 2)
+
+Base verification (`15a0251`): typecheck green; contracts 27, shared 332, ui 44 and 119, backend 94 (20 skipped), api 348 (14 skipped); no pre-existing failures.
+
+- S103 kept (merge `f79779f`): tier on only with the flag, a usable model and the Product column not `false`; registration matrix of 7 tier states by 4 git and history flag combinations; one config load per MCP session start (review fix round); a failed load logs one line and keeps the tier off. `tests/contract/models-empty.json` deleted (unreachable now).
+- S105 kept (merge `8b59a91`): `ModelUsage` one row per Product per UTC day, atomic upsert; daily cap refuses before any model call and before the chat row, 429 with `retry-after`; per-call token cap checked between steps and time cap by abort; status carries today's usage. Postgres adapter verified against a throwaway Postgres 17 (3 of 3 contract tests). Accepted: a step cut off by the time cap or a client cancel is not counted (the provider reports no usage for it); a step can overshoot the call token cap.
+- S106 kept (merge `6cdcbfe`): `providerOptions.anthropic.cacheControl` (ephemeral) on the static system message, the newest message, and, after the review fix round, the last tool message already in its final stubbed form, so search-heavy runs still read their prefix; at most 3 markers; OpenAI-style bodies unchanged; cache reads reach `cachedInputTokens`. Caching effect on real providers unmeasured (D232: first paid `find_code` run).
+- S104 kept (merge `1bef40b`): `PATCH /ui/products/:slug/agent-tools` (`false` or `null`), `status.agentTools` and the settings switch, usage card on the status page. Open should-fix: on a cache miss the status path loads the config three times (tier twice, cap once) instead of once; a config load failure shows "off at the operator level". The builder hung waiting on its own test run and was stopped; verified from its last commit.
+
+Tip verification (`1bef40b`): frozen install, typecheck green; contracts 28, shared 340, ui 45 and 127, backend 94 (20 skipped), api 387 (17 skipped, all 404 pass with Postgres); 0 failures. Diff against `main`: 49 files, +1551/-109; `apps/ui` 7 intended files.
+
+Running total: about 1.17M subagent tokens of the 1.0M budget (S103 330k, S105 280k, S106 350k, S104 190k, tip check 20k); about 3.5 hours.
+
 ## Next
 
-Phase 1 (cycle 19 plan above): shipped git history tools beyond `list_commits`, `get_diff` and `list_branches`, measured against this floor, after the live sync lands (the human put the live sync first at the start of cycle 15 planning).
+Direction changed 2026-11-09 (human grill): see `.scratch/falkon-platform/spec.md`. This spec stays current until **2026-12-14** to finish the roadmap after cycle 19 in a hard timebox (platform D199): agent tier foundation, vanilla search parity, `find_code`, Ask loop robustness, `research`, then `explain_change` and `impact`. The aggregation sandbox (D169) is dropped. Paid evaluation budget is now $5 per cycle (platform D200 amends D178). A SCIP spike runs in parallel (platform D201). On 2026-12-14 the platform spec becomes current.

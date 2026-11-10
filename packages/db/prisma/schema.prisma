@@ -153,6 +153,7 @@ model Product {
   definition  Json
   repoNames   String[]
   connectionId Int? // the api Connection a UI-created Product draws its repositories from
+  agentTools  Boolean? // null follows the operator's agentTools.enabled; false turns the agent tier off for this Product (D230)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 }
@@ -323,4 +324,16 @@ model DiscussionSyncState {
   error           String? // fixed strings only, never provider text
   importedCount   Int       @default(0)
   skippedCount    Int       @default(0) // malformed source items in the last run; the cursor waits for them
+}
+
+/// Server-model usage per Product (its slug) per UTC day (D231). Increments are one SQL statement (`postgresUsageStore`), never read then write.
+model ModelUsage {
+  product           String
+  day               DateTime @db.Date
+  inputTokens       Int      @default(0)
+  outputTokens      Int      @default(0)
+  cachedInputTokens Int      @default(0)
+  calls             Int      @default(0)
+
+  @@id([product, day])
 }

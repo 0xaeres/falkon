@@ -1,10 +1,11 @@
 // UI-shaped Product routes (/ui/products...) on the admin listener: the only way Products are created, edited and deleted.
 import { Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Req } from "@nestjs/common";
 import type { IncomingMessage } from "node:http";
-import { editRequestSchema, setupRequestSchema, syncRequestSchema, type EditRequest, type Product, type Repository, type SetupRequest, type Status } from "@falkon/contracts";
+import { agentToolsRequestSchema, editRequestSchema, setupRequestSchema, syncRequestSchema, type EditRequest, type Product, type Repository, type SetupRequest, type Status } from "@falkon/contracts";
 import { RepoKind, type PrismaClient, type ScanStatus } from "@falkon/db";
-import { env, knowledgeBaseSchema, loadConfig, memorySignals, scopeFor, type KnowledgeBaseConfig, type Signals } from "@falkon/shared";
+import { DEFAULT_AGENT_TOOLS, env, knowledgeBaseSchema, loadConfig, memorySignals, scopeFor, utcDay, type KnowledgeBaseConfig, type Signals, type UsageStore } from "@falkon/shared";
 import { loadContextResolver } from "../../backend/src/productResolve";
+import { configuredLanguageModels } from "./engine/ask/models";
 import { ConnectionService } from "./connections";
 import { body, error } from "./request";
 import { isProductName } from "./product";
@@ -31,7 +32,7 @@ const withCredential = { credential: { select: { id: true, host: true } } } as c
 const hostOf = (u: string) => { try { return new URL(u).host; } catch { return u; } };
 
 export class UiProductService {
-  private kbCache?: { at: number; cfg: KnowledgeBaseConfig };
+  private readonly cache = new Map<string, { at: number; value: unknown }>();
 
   constructor(
     private readonly db: Db,
@@ -39,26 +40,40 @@ export class UiProductService {
     private readonly now: () => number = Date.now,
     private readonly loadKb: () => Promise<KnowledgeBaseConfig> = async () => (await loadConfig(env.configPath)).knowledgeBase,
     private readonly signals: Signals = memorySignals(),
+    /** Where today's model usage is read for `status` (D231); none, the status carries no usage. */
+    private readonly usage?: UsageStore,
+    private readonly loadDailyCap: () => Promise<number> = async () => (await loadConfig(env.configPath)).agentTools.dailyTokens,
+    /** Whether the operator flag is on and a model is configured (D230); cached like the cap. */
+    private readonly loadTier: () => Promise<{ operator: boolean; model: boolean }> = async () => ({
+      operator: (await loadConfig(env.configPath)).agentTools.enabled,
+      model: (await configuredLanguageModels()).length > 0,
+    }),
   ) {}
 
   /**
-   * The config's knowledgeBase block, cached for 30 s. A failed or slow (2 s) load keeps the last known value, or the
-   * schema default if none was ever loaded, and is retried after the next TTL, so a remote CONFIG_PATH never stalls polls.
+   * A config value, cached for 30 s. A failed or slow (2 s) load keeps the last known value, or `fallback` if none was ever
+   * loaded, and is retried after the next TTL, so a remote CONFIG_PATH never stalls polls.
    */
-  async knowledge(): Promise<KnowledgeBaseConfig> {
+  private async cached<T>(key: string, load: () => Promise<T>, fallback: T): Promise<T> {
     const t = this.now();
-    if (this.kbCache && t - this.kbCache.at < KB_TTL_MS) return this.kbCache.cfg;
-    let cfg = this.kbCache?.cfg ?? knowledgeBaseSchema.parse({});
+    const hit = this.cache.get(key);
+    if (hit && t - hit.at < KB_TTL_MS) return hit.value as T;
+    let value = (hit?.value as T | undefined) ?? fallback;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      cfg = await Promise.race([this.loadKb(), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("config load timed out")), KB_LOAD_MS)))]);
+      value = await Promise.race([load(), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("config load timed out")), KB_LOAD_MS)))]);
     } catch {
-      // keep cfg
+      // keep value
     } finally {
       clearTimeout(timer);
     }
-    this.kbCache = { at: t, cfg };
-    return cfg;
+    this.cache.set(key, { at: t, value });
+    return value;
+  }
+
+  /** The config's knowledgeBase block (the schema default if none was ever loaded). */
+  knowledge(): Promise<KnowledgeBaseConfig> {
+    return this.cached("knowledgeBase", this.loadKb, knowledgeBaseSchema.parse({}));
   }
 
   /** Loads everything the mappers need for `rows` in a fixed number of queries. */
@@ -114,8 +129,25 @@ export class UiProductService {
     return (await this.uiProducts([await this.find(slug)]))[0]!.product;
   }
 
-  async status(slug: string) {
-    return (await this.uiProducts([await this.find(slug)]))[0]!.status;
+  /** The status, with today's (UTC) model usage and the daily cap (that Product's one row, zero when it has none) and the agent tools setting. */
+  async status(slug: string): Promise<Status> {
+    const row = await this.find(slug);
+    const { status } = (await this.uiProducts([row]))[0]!;
+    const tier = await this.cached("agentTier", this.loadTier, { operator: false, model: false });
+    const withTools = { ...status, agentTools: { off: row.agentTools === false, ...tier } };
+    if (!this.usage) return withTools;
+    const day = utcDay(new Date(this.now()));
+    const [used, dailyTokens] = await Promise.all([this.usage.get(slug, day), this.cached("dailyTokens", this.loadDailyCap, DEFAULT_AGENT_TOOLS.dailyTokens)]);
+    return { ...withTools, usage: { day, ...used, dailyTokens } };
+  }
+
+  /** Turns the agent tier off for the Product (`false`) or clears it back to the operator flag (`null`); D230. */
+  async setAgentTools(slug: string, agentTools: false | null) {
+    await this.find(slug);
+    const { count } = await this.db.product.updateMany({ where: { slug }, data: { agentTools } });
+    if (count === 0) throw notFound(); // deleted between the read and the write
+    this.signals.changed();
+    return this.status(slug);
   }
 
   /** The exact Repo.name of each chosen repository, each of which must be in the connection's code-host listing, and the tracked branch of those not on the listed default (absent means default). */
@@ -215,6 +247,7 @@ export class UiProductService {
 const setupBody = setupRequestSchema.strict();
 const editBody = editRequestSchema.strict();
 const syncBody = syncRequestSchema.strict();
+const agentToolsBody = agentToolsRequestSchema.strict();
 
 @Controller("ui/products")
 export class UiProductsController {
@@ -249,6 +282,11 @@ export class UiProductsController {
   @Get(":slug/status")
   status(@Param("slug") slug: string) {
     return this.products.status(slug);
+  }
+
+  @Patch(":slug/agent-tools")
+  async agentTools(@Param("slug") slug: string, @Req() req: IncomingMessage) {
+    return this.products.setAgentTools(slug, (await body(req, agentToolsBody)).agentTools);
   }
 
   @Post(":slug/sync")

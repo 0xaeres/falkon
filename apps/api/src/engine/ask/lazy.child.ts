@@ -8,7 +8,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mcp-lazy-"));
 process.env.CONFIG_PATH = path.join(dir, "config.json");
-fs.writeFileSync(process.env.CONFIG_PATH, JSON.stringify({ models: [{ provider: "openai", model: "fixture-model" }] }));
+fs.writeFileSync(process.env.CONFIG_PATH, JSON.stringify({ agentTools: { enabled: true }, models: [{ provider: "openai", model: "fixture-model" }] }));
 const seen = new Set<string>();
 registerHooks({
   resolve(specifier, context, nextResolve) {

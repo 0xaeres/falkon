@@ -603,6 +603,35 @@
         ]
       }
     },
+    "agentTools": {
+      "type": "object",
+      "description": "Model-backed MCP tools (ask_codebase, list_language_models). Off by default; also needs a configured model.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        },
+        "dailyTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 2000000,
+          "description": "Most input plus output tokens per Product per UTC day, for MCP agent tools and UI chat. Over it, both refuse until 00:00 UTC."
+        },
+        "callTokens": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 200000,
+          "description": "Most tokens one MCP ask_codebase call may spend before it stops."
+        },
+        "callSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "default": 120,
+          "description": "Most seconds one MCP ask_codebase call may run before it stops."
+        }
+      },
+      "additionalProperties": false
+    },
     "knowledgeBase": {
       "type": "object",
       "description": "Generated architecture docs. On by default; skipped when no LLM_* variables are set.",

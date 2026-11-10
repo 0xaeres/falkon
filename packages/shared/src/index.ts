@@ -17,3 +17,4 @@ export * from "./credentialStore";
 export * from "./provenance";
 export * from "./signals";
 export * from "./archify";
+export * from "./usage";

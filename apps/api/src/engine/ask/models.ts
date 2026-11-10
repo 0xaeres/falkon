@@ -1,5 +1,5 @@
 import type { LanguageModel } from "ai";
-import { env, getTokenFromConfig, loadConfig, type Token } from "@falkon/shared";
+import { DEFAULT_AGENT_TOOLS, env, getTokenFromConfig, loadConfig, type Config, type Token } from "@falkon/shared";
 
 /** A config `models` entry (the providers wired here). */
 export interface LanguageModelConfig {
@@ -21,14 +21,34 @@ export interface LanguageModelInfo {
   displayName?: string;
 }
 
-/** Config `models`, or one openai-compatible model from LLM_* when the config has none. */
-export async function configuredLanguageModels(): Promise<LanguageModelConfig[]> {
-  const fromConfig = await loadConfig(env.configPath)
-    .then((c) => (c.models ?? []) as LanguageModelConfig[])
-    .catch(() => []);
+/** The config's `models`, or one openai-compatible model from LLM_* when the config has none (`cfg` undefined: it failed to load). */
+function modelsOf(cfg?: Config): LanguageModelConfig[] {
+  const fromConfig = (cfg?.models ?? []) as LanguageModelConfig[];
   if (fromConfig.length) return fromConfig;
   const { LLM_BASE_URL: baseUrl, LLM_MODEL: model, LLM_API_KEY } = process.env;
   return baseUrl && model && LLM_API_KEY ? [{ provider: "openai-compatible", model, baseUrl, token: { env: "LLM_API_KEY" } }] : [];
+}
+
+/** The usage caps of the agent tier (D231), from the same config load as the model list. */
+export type AgentCaps = Pick<Config["agentTools"], "dailyTokens" | "callTokens" | "callSeconds">;
+
+/** The models and the caps from ONE config load (a config that fails to load: the LLM_* model and the default caps). */
+export async function modelsAndCaps(): Promise<{ models: LanguageModelConfig[]; caps: AgentCaps }> {
+  const cfg = await loadConfig(env.configPath).catch(() => undefined);
+  return { models: modelsOf(cfg), caps: cfg?.agentTools ?? DEFAULT_AGENT_TOOLS };
+}
+
+export async function configuredLanguageModels(): Promise<LanguageModelConfig[]> {
+  return (await modelsAndCaps()).models;
+}
+
+/** The agent tier (D163): the operator flag is on, a model is usable and the Product's `agentTools` column is not `false`. One config load, none when the column is `false`. */
+export async function agentTierOn(column?: boolean | null): Promise<boolean> {
+  if (column === false) return false;
+  const cfg = await loadConfig(env.configPath).catch((e) => {
+    console.warn(`Agent tools are off: the config failed to load (${e instanceof Error ? e.message : String(e)}).`);
+  });
+  return !!cfg?.agentTools.enabled && modelsOf(cfg).length > 0;
 }
 
 export const toInfo = (m: LanguageModelConfig): LanguageModelInfo => ({ provider: m.provider, model: m.model, ...(m.displayName ? { displayName: m.displayName } : {}) });

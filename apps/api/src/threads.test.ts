@@ -18,10 +18,14 @@ import { UiProductService } from "./ui";
 import { seedContractRepo } from "../../../tests/contract/fixture";
 import { breaker, OPEN_MS } from "./engine/ask/breaker";
 import { fakeOpenAi } from "./engine/ask/fakeOpenAi";
+import { meter } from "./engine/ask/usage";
+import { fakeUsageStore } from "../../../packages/shared/src/usage.fake";
 
 const fixture = seedContractRepo();
 process.env.DATA_DIR = fixture.dir;
-process.env.CONFIG_PATH = path.join(fixture.dir, "no-config.json");
+// The MCP ask_codebase tests need the agent tier on; the model comes from LLM_* (set below).
+process.env.CONFIG_PATH = path.join(fixture.dir, "config.json");
+fs.writeFileSync(process.env.CONFIG_PATH, JSON.stringify({ agentTools: { enabled: true } }));
 process.env.FALKON_SECRET_KEY = Buffer.alloc(32, 3).toString("base64");
 const TOKEN = "t".repeat(40);
 const IN = "fixtures.test/atlas";
@@ -50,6 +54,7 @@ let admin: INestApplication;
 let ui: UiProductService;
 let base: string;
 before(async () => {
+  meter.store = fakeUsageStore(); // model usage is metered per Product (S105); no database here
   process.env.LLM_BASE_URL = fake.url;
   process.env.LLM_MODEL = "fixture-model";
   process.env.LLM_API_KEY = "k";

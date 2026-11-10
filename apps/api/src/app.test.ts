@@ -12,10 +12,10 @@ import type { SessionBindings } from "./sessions";
 import type { ProductRegistry } from "./product";
 
 const lookups: string[] = [];
-const calls: { verb: string; url: string; session: string | null; scope: Scope; product?: string }[] = [];
-const products: Record<string, { id: number; repoNames: string[] }> = {
+const calls: { verb: string; url: string; session: string | null; scope: Scope; product?: string; agentTools?: boolean | null }[] = [];
+const products: Record<string, { id: number; repoNames: string[]; agentTools?: boolean | null }> = {
   core: { id: 1, repoNames: ["a/one", "a/two"] },
-  other: { id: 2, repoNames: ["b/one"] },
+  other: { id: 2, repoNames: ["b/one"], agentTools: false },
 };
 const registry: Pick<ProductRegistry, "find"> = {
   async find(product) { lookups.push(product); return Object.hasOwn(products, product) ? structuredClone(products[product]) : undefined; },
@@ -23,9 +23,9 @@ const registry: Pick<ProductRegistry, "find"> = {
 let nextSession = 0;
 /** A fake mcp.ts: a POST without a session id opens one (any id it is given is accepted, which is what the binding must guard). */
 const mcp: McpHandlers = {
-  post: async (req, scope, product) => {
+  post: async (req, scope, product, agentTools) => {
     const session = req.headers.get("mcp-session-id");
-    calls.push({ verb: "post", url: req.url, session, scope, product });
+    calls.push({ verb: "post", url: req.url, session, scope, product, agentTools });
     return Response.json({ ok: true }, { headers: { "mcp-session-id": session ?? `s${++nextSession}` } });
   },
   delete: async (req, scope) => { calls.push({ verb: "delete", url: req.url, session: req.headers.get("mcp-session-id"), scope }); return new Response(null, { status: 204 }); },
@@ -55,6 +55,15 @@ test("POST hands the Product slug to mcp.ts (ask_codebase links and saves chats 
   calls.length = 0;
   await open("core");
   assert.equal(calls[0]!.product, "core");
+});
+
+test("POST hands the Product's agentTools column to mcp.ts", async () => {
+  calls.length = 0;
+  for (const product of ["core", "other"]) {
+    const session = await open(product);
+    await fetch(`${base}/mcp/${product}`, { method: "DELETE", headers: { "mcp-session-id": session } });
+  }
+  assert.deepEqual(calls.filter((c) => c.verb === "post").map((c) => c.agentTools), [undefined, false]);
 });
 
 test("POST and DELETE /mcp/<product> delegate with a scope built from the Product's repos", async () => {

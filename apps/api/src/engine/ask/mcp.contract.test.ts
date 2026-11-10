@@ -1,6 +1,7 @@
 import { test, before, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -53,9 +54,10 @@ const respond = () => {
 };
 after(() => { setZoektTransport(undefined); mock.restoreAll(); hooks.deregister(); fs.rmSync(fixture.dir, { recursive: true, force: true }); });
 
-async function connect(models: boolean, repos = ["*"]) {
-  fs.writeFileSync(process.env.CONFIG_PATH!, JSON.stringify(models ? { models: [{ provider: "openai", model: "fixture-model", displayName: "Fixture model" }] } : {}));
-  const server = await createMcpServer(scopeFor(repos));
+// `models` also turns the agent tier on (agentTools.enabled); `tier` overrides the flag and sets the Product column.
+async function connect(models: boolean, repos = ["*"], tier: { enabled?: boolean; column?: boolean | null } = {}) {
+  fs.writeFileSync(process.env.CONFIG_PATH!, JSON.stringify({ ...(models ? { models: [{ provider: "openai", model: "fixture-model", displayName: "Fixture model" }] } : {}), agentTools: { enabled: tier.enabled ?? models } }));
+  const server = await createMcpServer(scopeFor(repos), undefined, tier.column);
   const client = new Client({ name: "contract", version: "1" });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await server.connect(a); await client.connect(b);
@@ -132,15 +134,81 @@ test("MCP registration order, exact descriptions, annotations and JSON schemas s
     const session = await connect(models);
     try {
       const tools = (await session.client.listTools()).tools;
-      assert.deepEqual(tools.map((tool) => tool.name), ["grep", "glob", "get_diff", "list_commits", "list_branches", "list_repos", "read_file", "list_tree", "find_symbol_definitions", "find_symbol_references", "list_language_models", ...(models ? ["ask_codebase"] : []), "research_codebase"]);
+      assert.deepEqual(tools.map((tool) => tool.name), ["grep", "glob", "get_diff", "list_commits", "list_branches", "list_repos", "read_file", "list_tree", "find_symbol_definitions", "find_symbol_references", ...(models ? ["list_language_models", "ask_codebase"] : []), "research_codebase"]);
       snapshot(models ? "registration-model" : "registration", tools);
       const previous = JSON.parse(fs.readFileSync(new URL(`../../../../../tests/contract/${models ? "registration-model" : "registration"}.json`, import.meta.url), "utf8"));
       for (const [index, tool] of tools.entries()) {
         assert.equal(JSON.stringify(tool.inputSchema), JSON.stringify(previous[index].inputSchema), `Schema bytes changed for ${tool.name}`);
       }
-      snapshot(models ? "models-configured" : "models-empty", await session.client.callTool({ name: "list_language_models", arguments: {} }));
+      if (models) snapshot("models-configured", await session.client.callTool({ name: "list_language_models", arguments: {} }));
     } finally { await session.close(); }
   }
+});
+
+const toolNames = async (s: Awaited<ReturnType<typeof connect>>) => (await s.client.listTools()).tools.map((t) => t.name);
+const names = (file: string) => (JSON.parse(fs.readFileSync(new URL(`../../../../../tests/contract/${file}.json`, import.meta.url), "utf8")) as { name: string }[]).map((t) => t.name);
+
+test("agent tier: list_language_models and ask_codebase need the flag, a model and a Product column that is not false; the families follow them", async () => {
+  const off = names("registration"), on = names("registration-model");
+  assert.deepEqual(on.filter((n) => !off.includes(n)), ["list_language_models", "ask_codebase"]);
+  const cases: [string, boolean, { enabled?: boolean; column?: boolean | null }, string[]][] = [
+    ["flag off, model configured", true, { enabled: false }, off],
+    ["flag on, no model", false, { enabled: true }, off],
+    ["flag on, model", true, {}, on],
+    ["flag on, model, column null", true, { column: null }, on],
+    ["flag on, model, column true", true, { column: true }, on],
+    ["flag on, model, column false", true, { column: false }, off],
+    ["flag off, model, column true", true, { enabled: false, column: true }, off],
+  ];
+  const saved = [process.env.MCP_HISTORY_TOOLS, process.env.MCP_GIT_TOOLS];
+  try {
+    for (const history of ["off", "on"]) for (const git of ["off", "on"]) {
+      process.env.MCP_HISTORY_TOOLS = history; process.env.MCP_GIT_TOOLS = git;
+      for (const [label, models, tier, base] of cases) {
+        const s = await connect(models, ["*"], tier);
+        try { assert.deepEqual(await toolNames(s), [...base, ...(history === "on" ? names("registration-history") : []), ...(git === "on" ? names("registration-git") : [])], `${label}, history ${history}, git ${git}`); } finally { await s.close(); }
+      }
+    }
+  } finally { [process.env.MCP_HISTORY_TOOLS, process.env.MCP_GIT_TOOLS] = saved; }
+});
+
+// Relies on the LLM_* deletion at the top of this file: with them unset, the model list comes from the config file alone.
+test("agent tier: one config load per session start, tier on or off; a config that fails to load turns the tier off and logs one line", async () => {
+  const read = mock.method(fsp, "readFile");
+  const loads = () => read.mock.calls.filter((c) => c.arguments[0] === process.env.CONFIG_PATH).length;
+  try {
+    for (const [enabled, models] of [[true, true], [false, true], [true, false]] as const) {
+      const before = loads();
+      const s = await connect(models, ["*"], { enabled });
+      await s.close();
+      assert.equal(loads() - before, 1, `flag ${enabled}, models ${models}`);
+    }
+    const warn = mock.method(console, "warn", () => {});
+    try {
+      fs.writeFileSync(process.env.CONFIG_PATH!, JSON.stringify({ agentTools: { enabled: "yes" } }));
+      const server = await createMcpServer(scopeFor(["*"]));
+      await server.close();
+      assert.equal(warn.mock.calls.length, 1);
+      assert.match(String(warn.mock.calls[0]!.arguments[0]), /Agent tools are off.*config failed to load/);
+    } finally { warn.mock.restore(); }
+  } finally { read.mock.restore(); }
+});
+
+test("agent tier: the MCP prompt ask_codebase and research_codebase stay with the tier off; the unregistered tools cannot be called", async () => {
+  const s = await connect(true, ["*"], { enabled: false });
+  try {
+    assert.deepEqual((await s.client.listPrompts()).prompts.map((p) => p.name), ["ask_codebase"]);
+    assert.ok((await toolNames(s)).includes("research_codebase"));
+    for (const name of ["ask_codebase", "list_language_models"]) assert.equal((await s.client.callTool({ name, arguments: { query: "q" } })).isError, true, name);
+  } finally { await s.close(); }
+});
+
+test("agent tier: the decision is made when the session starts; a request on it reads no config", async () => {
+  const s = await connect(true);
+  try {
+    fs.writeFileSync(process.env.CONFIG_PATH!, JSON.stringify({ agentTools: { enabled: false } }));
+    assert.ok((await toolNames(s)).includes("ask_codebase"));
+  } finally { await s.close(); }
 });
 
 test("MCP output text, empty results, truncation and errors stay frozen", async () => {

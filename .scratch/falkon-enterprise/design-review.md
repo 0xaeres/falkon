@@ -113,6 +113,8 @@ Each phase runs as one or more cycles of the existing loop (grill, slices, gate 
 
 Sparse n-grams, dirty working-tree overlay, CFG/DDG/CDG, Merkle sync, a server-side orchestrator, replacing the tool surface, and per-request live ACL checks against source systems.
 
+(2026-11-10, D229: "a server-side orchestrator" is dropped as a pipeline that replaces the tool surface. Agent tools are bounded sub-agent tools instead: fixed inputs, their own turn, token and time caps, checked evidence out.)
+
 ---
 
 ## 5. Decisions
