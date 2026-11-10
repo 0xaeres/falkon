@@ -134,6 +134,8 @@ export interface Config {
   /** Language models for Ask; entries are validated by the schema and typed by the consumer. */
   models?: unknown[];
   knowledgeBase: KnowledgeBaseConfig;
+  /** The agent tier (D163): `enabled` registers the model-backed MCP tools, when a model is also usable. */
+  agentTools: { enabled: boolean };
 }
 
 const require = createRequire(import.meta.url);
@@ -196,6 +198,7 @@ export function parseConfig(text: string, source = "config"): Config {
     environmentOverrides: (raw.environmentOverrides as Config["environmentOverrides"]) ?? {},
     models: raw.models as unknown[] | undefined,
     knowledgeBase: knowledgeBaseSchema.parse(raw.knowledgeBase ?? {}),
+    agentTools: { enabled: false, ...(raw.agentTools as Partial<Config["agentTools"]>) },
   };
 }
 

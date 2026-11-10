@@ -122,3 +122,16 @@ test("a config still naming the removed polling settings loads and ignores them"
   assert.equal("resyncConnectionPollingIntervalMs" in c.settings, false);
   assert.equal("reindexRepoPollingIntervalMs" in c.settings, false);
 });
+
+test("agentTools is off by default and accepts { enabled }", () => {
+  assert.deepEqual(parseConfig("{}").agentTools, { enabled: false });
+  assert.deepEqual(parseConfig(JSON.stringify({ agentTools: {} })).agentTools, { enabled: false });
+  assert.equal(parseConfig(JSON.stringify({ agentTools: { enabled: true } })).agentTools.enabled, true);
+});
+
+test("agentTools: a wrong type, an unknown key or a misspelled block is rejected with a message naming it", () => {
+  assert.throws(() => parseConfig(JSON.stringify({ agentTools: { enabled: "yes" } })), /agentTools\/enabled must be boolean/);
+  assert.throws(() => parseConfig(JSON.stringify({ agentTools: true })), /agentTools must be object/);
+  assert.throws(() => parseConfig(JSON.stringify({ agentTools: { enable: true } })), /enable/);
+  assert.throws(() => parseConfig(JSON.stringify({ agentTool: { enabled: true } })), /agentTool/);
+});

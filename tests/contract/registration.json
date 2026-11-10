@@ -450,21 +450,6 @@
     }
   },
   {
-    "name": "list_language_models",
-    "description": "Returns the language models this Falkon instance is configured with, so you can pick one for the languageModel parameter of ask_codebase.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {}
-    },
-    "annotations": {
-      "readOnlyHint": true,
-      "idempotentHint": true
-    },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
-  },
-  {
     "name": "research_codebase",
     "description": "Prepare a repository-scoped research brief for your model to answer a code question with Falkon's search and read tools. Returns a workflow and citation guidance without calling a server model.",
     "inputSchema": {

@@ -21,7 +21,9 @@ import { fakeOpenAi } from "./engine/ask/fakeOpenAi";
 
 const fixture = seedContractRepo();
 process.env.DATA_DIR = fixture.dir;
-process.env.CONFIG_PATH = path.join(fixture.dir, "no-config.json");
+// The MCP ask_codebase tests need the agent tier on; the model comes from LLM_* (set below).
+process.env.CONFIG_PATH = path.join(fixture.dir, "config.json");
+fs.writeFileSync(process.env.CONFIG_PATH, JSON.stringify({ agentTools: { enabled: true } }));
 process.env.FALKON_SECRET_KEY = Buffer.alloc(32, 3).toString("base64");
 const TOKEN = "t".repeat(40);
 const IN = "fixtures.test/atlas";

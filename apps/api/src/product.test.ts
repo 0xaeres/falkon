@@ -18,6 +18,13 @@ test("reads are fresh: find returns what the table holds now", async () => {
   for (const name of ["missing", "constructor", "__proto__"]) assert.equal(await registry.find(name), undefined);
 });
 
+test("find returns the agentTools column: null or false", async () => {
+  const product = fakeProductTable([{ slug: "on", name: "on", definition: {}, repoNames: [], agentTools: null }, { slug: "off", name: "off", definition: {}, repoNames: [], agentTools: false }]);
+  const registry = new PrismaProductRegistry({ product } as unknown as Pick<PrismaClient, "product">);
+  assert.equal((await registry.find("on"))?.agentTools, null);
+  assert.equal((await registry.find("off"))?.agentTools, false);
+});
+
 test("the registry only reads: no write methods exist", () => {
   const registry = new PrismaProductRegistry({} as never);
   for (const m of ["create", "update", "remove", "list", "get"]) assert.equal((registry as unknown as Record<string, unknown>)[m], undefined, m);

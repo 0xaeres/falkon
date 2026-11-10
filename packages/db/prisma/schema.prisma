@@ -153,6 +153,7 @@ model Product {
   definition  Json
   repoNames   String[]
   connectionId Int? // the api Connection a UI-created Product draws its repositories from
+  agentTools  Boolean? // null follows the operator's agentTools.enabled; false turns the agent tier off for this Product (D230)
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
 }
