@@ -172,3 +172,34 @@ test("UI chat: a turn under the cap runs and its usage and chat name are recorde
   for (let i = 0; i < 100 && (await meter.store.get("alpha", DAY)).calls < 2; i++) await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(await meter.store.get("alpha", DAY), { inputTokens: 501, outputTokens: 6, cachedInputTokens: 0, calls: 2 });
 });
+
+// ---- Product status ----
+test("status: a Product with no row yet shows zero against the cap; a row is read with one query; the cap config is cached for 30 s; the UTC day follows the clock", async () => {
+  const store = fakeUsageStore();
+  let clock = Date.parse(`${DAY}T23:59:59Z`);
+  let loads = 0;
+  const svc = new UiProductService(engine.db, new ConnectionService(engine.db as never), () => clock, undefined, undefined, store, async () => (loads++, 777));
+  const zero = { inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, calls: 0 };
+
+  assert.deepEqual((await svc.status("alpha")).usage, { day: DAY, ...zero, dailyTokens: 777 });
+  assert.equal(store.gets, 1, "one row read per status");
+
+  await store.add("alpha", DAY, { inputTokens: 5, outputTokens: 6, cachedInputTokens: 2, calls: 3 });
+  await store.add("beta", DAY, { inputTokens: 999, outputTokens: 0, cachedInputTokens: 0, calls: 9 });
+  assert.deepEqual((await svc.status("alpha")).usage, { day: DAY, inputTokens: 5, outputTokens: 6, cachedInputTokens: 2, calls: 3, dailyTokens: 777 });
+  assert.equal(store.gets, 2);
+  assert.equal(loads, 1, "the cap is not reloaded within the TTL");
+
+  clock = Date.parse("2026-11-11T00:00:00Z");
+  assert.deepEqual((await svc.status("alpha")).usage, { day: "2026-11-11", ...zero, dailyTokens: 777 });
+  clock += 30_000;
+  await svc.status("alpha");
+  assert.equal(loads, 2, "reloaded after the TTL");
+});
+
+test("status: without a usage store (or with a config that will not load) it still answers; the cap falls back to the default", async () => {
+  const bare = new UiProductService(engine.db, new ConnectionService(engine.db as never));
+  assert.equal((await bare.status("alpha")).usage, undefined);
+  const broken = new UiProductService(engine.db, new ConnectionService(engine.db as never), Date.now, undefined, undefined, fakeUsageStore(), async () => { throw new Error("config down"); });
+  assert.equal((await broken.status("alpha")).usage!.dailyTokens, 2_000_000);
+});

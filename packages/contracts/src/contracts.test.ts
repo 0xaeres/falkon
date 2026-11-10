@@ -188,6 +188,14 @@ test("status knowledge is optional and its state is a closed set", () => {
   assert(!statusSchema.safeParse({ ...base, knowledge: { state: "weird" } }).success);
 });
 
+test("status usage is optional and carries today's tokens and the daily cap", () => {
+  const base = { productId: "p", verdict: "v", sentence: "s", generation: null, generationAt: null, nextGeneration: null, build: "idle", stage: 0, progress: 0, sync: "current", gaps: [], scenario: "building" };
+  const usage = { day: "2026-11-10", inputTokens: 1, outputTokens: 2, cachedInputTokens: 0, calls: 1, dailyTokens: 2_000_000 };
+  assert(statusSchema.safeParse({ ...base, usage }).success);
+  assert(!statusSchema.safeParse({ ...base, usage: { ...usage, dailyTokens: "many" } }).success);
+  assert(!statusSchema.safeParse({ ...base, usage: { day: "2026-11-10" } }).success);
+});
+
 test("a repository's state is optional and a closed set that includes skipped", () => {
   const base = { id: "h/o/r", name: "r", organization: "o", language: "", revision: "", updated: "2026-10-21T10:00:00Z", branches: ["main"], branch: "main" };
   assert(repositorySchema.safeParse(base).success);
