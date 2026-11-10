@@ -7,6 +7,7 @@ import { countsAsFailure, type Permit } from "./breaker";
 import { aiModel, type LanguageModelConfig } from "./models";
 import { isHistoryQuery } from "./recipes";
 import { dynamicPrompt, STATIC_PROMPT, type Audience } from "./prompt";
+import { cachedOf, recordUsage, spent } from "./usage";
 
 const MAX_STEPS = () => Number(process.env.FALKON_CHAT_MAX_STEP_COUNT ?? 30);
 
@@ -113,7 +114,7 @@ export function stepRecord(step: StepResult<ToolSet>): StepRecord {
     if (c.type !== "tool-result") return [];
     return [{ tool: c.toolName, bytes: Buffer.byteLength(modelText(c.output, c.toolName)) }];
   });
-  return { in: u.inputTokens ?? 0, cached: u.inputTokenDetails?.cacheReadTokens ?? u.cachedInputTokens ?? 0, out: u.outputTokens ?? 0, toolBytes };
+  return { in: u.inputTokens ?? 0, cached: cachedOf(u), out: u.outputTokens ?? 0, toolBytes };
 }
 
 /** Model input for a conversation: user text, and only the answer part of earlier assistant turns. */
@@ -170,6 +171,10 @@ interface Turn {
   permit: Permit;
   /** Who reads the answer: the UI chat is a person, ask_codebase over MCP is another agent. Set at every call site. */
   audience: Audience;
+  /** The Product whose daily usage this run is added to (D231); none, nothing is metered. */
+  product?: string;
+  /** Per-call caps (MCP ask_codebase): the run stops once its calls have spent `callTokens` (checked between steps) or has run `callSeconds`, and says why through `onStop`. */
+  limits?: { callTokens: number; callSeconds: number; onStop: (why: "tokens" | "seconds") => void };
   /** Extra data parts written (and persisted) once the model stream has ended, before the finish chunk. */
   postProcess?: (ctx: { text: string; sources: ToolSource[]; stepCapHit: boolean; toolCalls: number }) => Promise<{ type: `data-${string}`; data: unknown }[]>;
 }
@@ -188,6 +193,8 @@ async function streamFor(o: Turn, permit: Permit) {
     originalMessages: o.messages,
     onFinish: async ({ messages }) => o.onFinish?.(messages),
     execute: async ({ writer }) => {
+      const reported: Parameters<typeof spent>[0] = [];
+      const timer = o.limits && setTimeout(() => (o.limits!.onStop("seconds"), stop.abort()), o.limits.callSeconds * 1000);
       try {
         writer.write({ type: "start" });
         const started = Date.now();
@@ -201,7 +208,11 @@ async function streamFor(o: Turn, permit: Permit) {
           tools: agentTools(o.scope, repos, (data) => (sources.push(data), writer.write({ type: "data-source", data })), history),
           temperature,
           abortSignal: signal,
-          stopWhen: [({ steps }) => steps.length >= MAX_STEPS()],
+          stopWhen: [
+            ({ steps }) => steps.length >= MAX_STEPS(),
+            // Usage is known per step, so the token cap is checked between steps; a run that was already answering ends on its own and is not "stopped".
+            ({ steps }) => !!o.limits && steps.reduce((n, s) => n + (s.usage.inputTokens ?? 0) + (s.usage.outputTokens ?? 0), 0) >= o.limits.callTokens && (o.limits.onStop("tokens"), true),
+          ],
           toolChoice: "auto",
           // The last allowed step may not call a tool, so a capped run still ends with an answer (D192); old search results shrink to stubs in the model's copy (D193).
           prepareStep: ({ stepNumber, messages }) => ({ messages: stubOldSearchResults(messages), ...(stepNumber === MAX_STEPS() - 1 ? { toolChoice: "none" as const } : {}) }),
@@ -216,6 +227,7 @@ async function streamFor(o: Turn, permit: Permit) {
           onStepFinish: (step) => {
             const r = stepRecord(step);
             steps.push(r);
+            reported.push(step.usage);
             console.log(`[ask] step ${steps.length} in=${r.in} cached=${r.cached} out=${r.out} tools=${r.toolBytes.map((t) => `${t.tool}:${t.bytes}`).join(",")}`);
           },
           onError: ({ error }) => {
@@ -229,6 +241,7 @@ async function streamFor(o: Turn, permit: Permit) {
         await new Promise<void>((resolve) =>
           writer.merge(result.toUIMessageStream({ originalMessages: o.messages, sendReasoning: true, sendStart: false, sendFinish: false, onFinish: () => resolve() })),
         );
+        clearTimeout(timer);
         // The model run is over: a clean end is a success (it frees the slot); a Stop or an error was settled already.
         if (!errored && !signal.aborted) permit.success();
         if (o.postProcess) {
@@ -251,7 +264,10 @@ async function streamFor(o: Turn, permit: Permit) {
         });
         writer.write({ type: "finish" });
       } finally {
+        clearTimeout(timer);
         permit.release();
+        // Whatever ended the run (answer, error, Stop, a cap, the client leaving): the steps that finished were paid for.
+        await recordUsage(o.product, spent(reported, "ask run"));
       }
     },
   });

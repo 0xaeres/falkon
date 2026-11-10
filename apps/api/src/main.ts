@@ -2,6 +2,7 @@
 import { prisma } from "@falkon/db";
 import { accessPolicyFromEnv, redisSignals } from "@falkon/shared";
 import { productDeps } from "./engine/tools";
+import { meter } from "./engine/ask/usage";
 import { handleMcpDelete, handleMcpPost } from "./engine/mcp";
 import { adminToken, startAdmin } from "./admin";
 import { createApp } from "./app";
@@ -29,7 +30,7 @@ await app.listen(port, host);
 console.log(`api listening on ${host}:${port} (AUTH_MODE=${process.env.AUTH_MODE ?? "none"})`);
 
 const connections = new ConnectionService(prisma);
-const ui = new UiProductService(prisma, connections, Date.now, undefined, signals);
+const ui = new UiProductService(prisma, connections, Date.now, undefined, signals, meter.store);
 productDeps.generation = async (slug) => (await ui.status(slug)).generation ?? "";
 const threads = new ThreadService(prisma, ui, signals);
 await startAdmin(process.env, connections, ui, threads, new SearchService(prisma), new KnowledgeService(prisma, ui, signals), new ProductEvents(ui, threads, signals));

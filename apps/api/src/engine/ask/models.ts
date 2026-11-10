@@ -1,5 +1,5 @@
 import type { LanguageModel } from "ai";
-import { env, getTokenFromConfig, loadConfig, type Config, type Token } from "@falkon/shared";
+import { DEFAULT_AGENT_TOOLS, env, getTokenFromConfig, loadConfig, type Config, type Token } from "@falkon/shared";
 
 /** A config `models` entry (the providers wired here). */
 export interface LanguageModelConfig {
@@ -29,8 +29,17 @@ function modelsOf(cfg?: Config): LanguageModelConfig[] {
   return baseUrl && model && LLM_API_KEY ? [{ provider: "openai-compatible", model, baseUrl, token: { env: "LLM_API_KEY" } }] : [];
 }
 
+/** The usage caps of the agent tier (D231), from the same config load as the model list. */
+export type AgentCaps = Pick<Config["agentTools"], "dailyTokens" | "callTokens" | "callSeconds">;
+
+/** The models and the caps from ONE config load (a config that fails to load: the LLM_* model and the default caps). */
+export async function modelsAndCaps(): Promise<{ models: LanguageModelConfig[]; caps: AgentCaps }> {
+  const cfg = await loadConfig(env.configPath).catch(() => undefined);
+  return { models: modelsOf(cfg), caps: cfg?.agentTools ?? DEFAULT_AGENT_TOOLS };
+}
+
 export async function configuredLanguageModels(): Promise<LanguageModelConfig[]> {
-  return modelsOf(await loadConfig(env.configPath).catch(() => undefined));
+  return (await modelsAndCaps()).models;
 }
 
 /** The agent tier (D163): the operator flag is on, a model is usable and the Product's `agentTools` column is not `false`. One config load, none when the column is `false`. */

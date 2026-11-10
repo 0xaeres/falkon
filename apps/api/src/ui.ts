@@ -3,7 +3,7 @@ import { Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Req } fr
 import type { IncomingMessage } from "node:http";
 import { editRequestSchema, setupRequestSchema, syncRequestSchema, type EditRequest, type Product, type Repository, type SetupRequest, type Status } from "@falkon/contracts";
 import { RepoKind, type PrismaClient, type ScanStatus } from "@falkon/db";
-import { env, knowledgeBaseSchema, loadConfig, memorySignals, scopeFor, type KnowledgeBaseConfig, type Signals } from "@falkon/shared";
+import { DEFAULT_AGENT_TOOLS, env, knowledgeBaseSchema, loadConfig, memorySignals, scopeFor, utcDay, type KnowledgeBaseConfig, type Signals, type UsageStore } from "@falkon/shared";
 import { loadContextResolver } from "../../backend/src/productResolve";
 import { ConnectionService } from "./connections";
 import { body, error } from "./request";
@@ -31,7 +31,7 @@ const withCredential = { credential: { select: { id: true, host: true } } } as c
 const hostOf = (u: string) => { try { return new URL(u).host; } catch { return u; } };
 
 export class UiProductService {
-  private kbCache?: { at: number; cfg: KnowledgeBaseConfig };
+  private readonly cache = new Map<string, { at: number; value: unknown }>();
 
   constructor(
     private readonly db: Db,
@@ -39,26 +39,35 @@ export class UiProductService {
     private readonly now: () => number = Date.now,
     private readonly loadKb: () => Promise<KnowledgeBaseConfig> = async () => (await loadConfig(env.configPath)).knowledgeBase,
     private readonly signals: Signals = memorySignals(),
+    /** Where today's model usage is read for `status` (D231); none, the status carries no usage. */
+    private readonly usage?: UsageStore,
+    private readonly loadDailyCap: () => Promise<number> = async () => (await loadConfig(env.configPath)).agentTools.dailyTokens,
   ) {}
 
   /**
-   * The config's knowledgeBase block, cached for 30 s. A failed or slow (2 s) load keeps the last known value, or the
-   * schema default if none was ever loaded, and is retried after the next TTL, so a remote CONFIG_PATH never stalls polls.
+   * A config value, cached for 30 s. A failed or slow (2 s) load keeps the last known value, or `fallback` if none was ever
+   * loaded, and is retried after the next TTL, so a remote CONFIG_PATH never stalls polls.
    */
-  async knowledge(): Promise<KnowledgeBaseConfig> {
+  private async cached<T>(key: string, load: () => Promise<T>, fallback: T): Promise<T> {
     const t = this.now();
-    if (this.kbCache && t - this.kbCache.at < KB_TTL_MS) return this.kbCache.cfg;
-    let cfg = this.kbCache?.cfg ?? knowledgeBaseSchema.parse({});
+    const hit = this.cache.get(key);
+    if (hit && t - hit.at < KB_TTL_MS) return hit.value as T;
+    let value = (hit?.value as T | undefined) ?? fallback;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      cfg = await Promise.race([this.loadKb(), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("config load timed out")), KB_LOAD_MS)))]);
+      value = await Promise.race([load(), new Promise<never>((_, no) => (timer = setTimeout(() => no(new Error("config load timed out")), KB_LOAD_MS)))]);
     } catch {
-      // keep cfg
+      // keep value
     } finally {
       clearTimeout(timer);
     }
-    this.kbCache = { at: t, cfg };
-    return cfg;
+    this.cache.set(key, { at: t, value });
+    return value;
+  }
+
+  /** The config's knowledgeBase block (the schema default if none was ever loaded). */
+  knowledge(): Promise<KnowledgeBaseConfig> {
+    return this.cached("knowledgeBase", this.loadKb, knowledgeBaseSchema.parse({}));
   }
 
   /** Loads everything the mappers need for `rows` in a fixed number of queries. */
@@ -114,8 +123,13 @@ export class UiProductService {
     return (await this.uiProducts([await this.find(slug)]))[0]!.product;
   }
 
-  async status(slug: string) {
-    return (await this.uiProducts([await this.find(slug)]))[0]!.status;
+  /** The status, with today's (UTC) model usage and the daily cap: that Product's one row, zero when it has none. */
+  async status(slug: string): Promise<Status> {
+    const { status } = (await this.uiProducts([await this.find(slug)]))[0]!;
+    if (!this.usage) return status;
+    const day = utcDay(new Date(this.now()));
+    const [used, dailyTokens] = await Promise.all([this.usage.get(slug, day), this.cached("dailyTokens", this.loadDailyCap, DEFAULT_AGENT_TOOLS.dailyTokens)]);
+    return { ...status, usage: { day, ...used, dailyTokens } };
   }
 
   /** The exact Repo.name of each chosen repository, each of which must be in the connection's code-host listing, and the tracked branch of those not on the listed default (absent means default). */

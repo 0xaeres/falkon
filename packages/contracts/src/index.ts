@@ -51,6 +51,15 @@ export const knowledgeStatusSchema = z.object({
   state: z.enum(["off", "no-model", "pending", "scanning", "ready", "budget-exhausted", "failed"]),
   detail: z.string().optional(),
 });
+/** Today's (UTC) server-model usage of the Product against its daily token cap (D231); zeros when it has spent nothing. */
+export const usageStatusSchema = z.object({
+  day: z.string(), // YYYY-MM-DD, UTC
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  cachedInputTokens: z.number(),
+  calls: z.number(),
+  dailyTokens: z.number(),
+});
 export const statusSchema = z.object({
   productId: productIdSchema,
   verdict: z.string(),
@@ -65,6 +74,7 @@ export const statusSchema = z.object({
   gaps: z.array(gapSchema),
   scenario: scenarioSchema,
   knowledge: knowledgeStatusSchema.optional(),
+  usage: usageStatusSchema.optional(),
 });
 export const evidenceSchema = z.object({
   id: z.number().int().positive(),

@@ -3,6 +3,7 @@ import { gitRead, type Scope } from "@falkon/shared";
 import { createMessageStream } from "./agent";
 import { breaker } from "./breaker";
 import { chatName, pickModel } from "./chat";
+import { refuseOverDailyCap } from "./usage";
 import { buildDiagrams } from "./diagram";
 import { buildEvidence } from "./evidence";
 import type { LanguageModelInfo } from "./models";
@@ -26,7 +27,9 @@ export async function uiChatResponse(o: {
   onAccepted?: () => Promise<void>;
   onFinish: (messages: UIMessage[], name: string | undefined) => Promise<void>;
 }): Promise<Response> {
-  const model = await pickModel(o.languageModel);
+  const { model, caps } = await pickModel(o.languageModel);
+  // Over the Product's daily cap: refused here, before the breaker, the stored question and any model call (D231).
+  await refuseOverDailyCap(o.productId, caps.dailyTokens);
   // The breaker refuses here, before onAccepted stores the question; the slot is held until the turn ends.
   const permit = breaker.admit(model);
   try {
@@ -36,9 +39,10 @@ export async function uiChatResponse(o: {
     throw e;
   }
   // Started now so the stream does not wait for it; a failure only leaves the chat unnamed.
-  const name = o.nameFrom === undefined ? undefined : chatName(o.nameFrom, model).catch(() => undefined);
+  const name = o.nameFrom === undefined ? undefined : chatName(o.nameFrom, model, o.productId).catch(() => undefined);
   const stream = await createMessageStream({
     permit,
+    product: o.productId,
     messages: o.messages,
     selectedRepos: o.selectedRepos,
     scope: o.scope,

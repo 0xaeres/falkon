@@ -18,6 +18,8 @@ import { UiProductService } from "./ui";
 import { seedContractRepo } from "../../../tests/contract/fixture";
 import { breaker, OPEN_MS } from "./engine/ask/breaker";
 import { fakeOpenAi } from "./engine/ask/fakeOpenAi";
+import { meter } from "./engine/ask/usage";
+import { fakeUsageStore } from "../../../packages/shared/src/usage.fake";
 
 const fixture = seedContractRepo();
 process.env.DATA_DIR = fixture.dir;
@@ -52,6 +54,7 @@ let admin: INestApplication;
 let ui: UiProductService;
 let base: string;
 before(async () => {
+  meter.store = fakeUsageStore(); // model usage is metered per Product (S105); no database here
   process.env.LLM_BASE_URL = fake.url;
   process.env.LLM_MODEL = "fixture-model";
   process.env.LLM_API_KEY = "k";
