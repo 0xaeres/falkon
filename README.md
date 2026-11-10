@@ -434,8 +434,8 @@ MCP clients and the Ask chat share one tool registry, so they see the same names
 | `list_branches` | Which branches are indexed? |
 | `list_commits` | What changed recently? |
 | `get_diff` | What does this commit or range change? |
-| `ask_codebase` | Answer a question with a configured model (only when a model is set) |
-| `list_language_models` | Which models can Ask use? |
+
+Two more tools run a server model and belong to the agent tier: `ask_codebase` (answer a question with a configured model) and `list_language_models` (which models can Ask use?). They are off by default. The `/mcp/<product>` endpoint lists them only when the config has `"agentTools": { "enabled": true }`, a model is configured, and the Product's `agentTools` setting is not `false`. The `ask_codebase` prompt and `research_codebase` need no model and are always listed.
 
 Version 0.1.0 has no code graph. Change and impact questions run through the symbol and reference tools, guided by an "impact and change" recipe.
 
@@ -478,7 +478,8 @@ To report a vulnerability, do not open a public issue. See [CONTRIBUTING.md](CON
 The old Next.js web app (port 3000) is removed; the Falkon UI on `127.0.0.1:3100` is the only web surface. What changed for an existing install:
 
 - The `web` compose service and host port 3000 are gone. Search, repositories, the knowledge base actions and Ask moved into the Falkon UI.
-- The plain HTTP endpoints `/api/ask`, `/api/chat`, `/api/chats`, `/api/search`, `/api/repos` and `/api/knowledge` are gone, and so is the older MCP route `/api/mcp`. Point MCP clients at `http://127.0.0.1:3001/mcp/<product>`; use the Falkon UI for the rest. Agents that need an answer from the Ask model call `ask_codebase` on that path.
+- The plain HTTP endpoints `/api/ask`, `/api/chat`, `/api/chats`, `/api/search`, `/api/repos` and `/api/knowledge` are gone, and so is the older MCP route `/api/mcp`. Point MCP clients at `http://127.0.0.1:3001/mcp/<product>`; use the Falkon UI for the rest. Agents that need an answer from the Ask model call `ask_codebase` on that path once `agentTools.enabled` is on (see the next point).
+- Release note: `ask_codebase` and `list_language_models` are no longer listed by default. Add `"agentTools": { "enabled": true }` to the config (a model must also be configured) to get them back; an MCP client that calls them without it gets an unknown-tool error. The tool list with the flag off is the vanilla list.
 - `FALKON_API_KEY` and the `falkon_key` cookie are gone. A leftover `FALKON_API_KEY` in `.env` is ignored. To require keys, set `AUTH_MODE=apiKey` and `ACCESS_FILE`.
 - The eval harness and `scripts/ops-smoke.sh` use the `api` service; the smoke and eval stacks run five services (Postgres, Redis, backend, Zoekt, `api`).
 
