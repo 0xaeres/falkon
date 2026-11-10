@@ -603,6 +603,17 @@
         ]
       }
     },
+    "agentTools": {
+      "type": "object",
+      "description": "Model-backed MCP tools (ask_codebase, list_language_models). Off by default; also needs a configured model.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    },
     "knowledgeBase": {
       "type": "object",
       "description": "Generated architecture docs. On by default; skipped when no LLM_* variables are set.",
