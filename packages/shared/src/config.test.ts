@@ -124,8 +124,10 @@ test("a config still naming the removed polling settings loads and ignores them"
 });
 
 test("agentTools is off by default and accepts { enabled }", () => {
-  assert.deepEqual(parseConfig("{}").agentTools, { enabled: false });
-  assert.deepEqual(parseConfig(JSON.stringify({ agentTools: {} })).agentTools, { enabled: false });
+  const caps = { dailyTokens: 2_000_000, callTokens: 200_000, callSeconds: 120 };
+  assert.deepEqual(parseConfig("{}").agentTools, { enabled: false, ...caps });
+  assert.deepEqual(parseConfig(JSON.stringify({ agentTools: {} })).agentTools, { enabled: false, ...caps });
+  assert.deepEqual(parseConfig(JSON.stringify({ agentTools: { dailyTokens: 10, callTokens: 5, callSeconds: 3 } })).agentTools, { enabled: false, dailyTokens: 10, callTokens: 5, callSeconds: 3 });
   assert.equal(parseConfig(JSON.stringify({ agentTools: { enabled: true } })).agentTools.enabled, true);
 });
 
@@ -134,4 +136,5 @@ test("agentTools: a wrong type, an unknown key or a misspelled block is rejected
   assert.throws(() => parseConfig(JSON.stringify({ agentTools: true })), /agentTools must be object/);
   assert.throws(() => parseConfig(JSON.stringify({ agentTools: { enable: true } })), /enable/);
   assert.throws(() => parseConfig(JSON.stringify({ agentTool: { enabled: true } })), /agentTool/);
+  for (const bad of ["many", 0, -5, 1.5]) assert.throws(() => parseConfig(JSON.stringify({ agentTools: { dailyTokens: bad } })), /agentTools\/dailyTokens/);
 });

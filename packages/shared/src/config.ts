@@ -134,8 +134,8 @@ export interface Config {
   /** Language models for Ask; entries are validated by the schema and typed by the consumer. */
   models?: unknown[];
   knowledgeBase: KnowledgeBaseConfig;
-  /** The agent tier (D163): `enabled` registers the model-backed MCP tools, when a model is also usable. */
-  agentTools: { enabled: boolean };
+  /** The agent tier (D163): `enabled` registers the model-backed MCP tools, when a model is also usable. The caps are D231's: per Product per UTC day for MCP agent tools and UI chat, per call for MCP agent tools. */
+  agentTools: { enabled: boolean; dailyTokens: number; callTokens: number; callSeconds: number };
 }
 
 const require = createRequire(import.meta.url);
@@ -198,7 +198,7 @@ export function parseConfig(text: string, source = "config"): Config {
     environmentOverrides: (raw.environmentOverrides as Config["environmentOverrides"]) ?? {},
     models: raw.models as unknown[] | undefined,
     knowledgeBase: knowledgeBaseSchema.parse(raw.knowledgeBase ?? {}),
-    agentTools: { enabled: false, ...(raw.agentTools as Partial<Config["agentTools"]>) },
+    agentTools: { enabled: false, dailyTokens: 2_000_000, callTokens: 200_000, callSeconds: 120, ...(raw.agentTools as Partial<Config["agentTools"]>) },
   };
 }
 
