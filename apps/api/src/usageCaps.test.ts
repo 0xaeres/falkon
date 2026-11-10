@@ -203,3 +203,10 @@ test("status: without a usage store (or with a config that will not load) it sti
   const broken = new UiProductService(engine.db, new ConnectionService(engine.db as never), Date.now, undefined, undefined, fakeUsageStore(), async () => { throw new Error("config down"); });
   assert.equal((await broken.status("alpha")).usage!.dailyTokens, 2_000_000);
 });
+
+test("knowledge base scans are not counted: nothing in the backend (where scans run, under their own tokenBudget) reaches the usage store", () => {
+  const dir = path.join(import.meta.dirname, "../../backend/src");
+  const files = (fs.readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && !f.includes(".test."));
+  assert.ok(files.some((f) => f.endsWith("kb/scan.ts")), "the scan source is where this test looks");
+  for (const f of files) assert.doesNotMatch(fs.readFileSync(path.join(dir, f), "utf8"), /UsageStore|ModelUsage|ask\/usage|recordUsage/, f);
+});
