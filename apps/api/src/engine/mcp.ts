@@ -28,8 +28,7 @@ const RESEARCH_DESCRIPTION = "Prepare a repository-scoped research brief for you
 
 let warnedMode = false;
 
-/** One MCP server per session, retaining the existing tool order, annotations and error text. */
-/** `agentTools` is the Product row's column: `false` turns the agent tier off for that Product. */
+/** One MCP server per session, retaining the existing tool order, annotations and error text. `agentTools` is the Product row's column: `false` turns the agent tier off for that Product. */
 export async function createMcpServer(scope: Scope, product?: string, agentTools?: boolean | null) {
   // MCP_INSTRUCTIONS=off drops the server instructions (eval ablation); unset or "default" keeps them.
   const mode = process.env.MCP_INSTRUCTIONS;

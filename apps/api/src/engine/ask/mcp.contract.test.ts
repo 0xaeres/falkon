@@ -1,6 +1,7 @@
 import { test, before, after, mock } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -169,6 +170,28 @@ test("agent tier: list_language_models and ask_codebase need the flag, a model a
       }
     }
   } finally { [process.env.MCP_HISTORY_TOOLS, process.env.MCP_GIT_TOOLS] = saved; }
+});
+
+// Relies on the LLM_* deletion at the top of this file: with them unset, the model list comes from the config file alone.
+test("agent tier: one config load per session start, tier on or off; a config that fails to load turns the tier off and logs one line", async () => {
+  const read = mock.method(fsp, "readFile");
+  const loads = () => read.mock.calls.filter((c) => c.arguments[0] === process.env.CONFIG_PATH).length;
+  try {
+    for (const [enabled, models] of [[true, true], [false, true], [true, false]] as const) {
+      const before = loads();
+      const s = await connect(models, ["*"], { enabled });
+      await s.close();
+      assert.equal(loads() - before, 1, `flag ${enabled}, models ${models}`);
+    }
+    const warn = mock.method(console, "warn", () => {});
+    try {
+      fs.writeFileSync(process.env.CONFIG_PATH!, JSON.stringify({ agentTools: { enabled: "yes" } }));
+      const server = await createMcpServer(scopeFor(["*"]));
+      await server.close();
+      assert.equal(warn.mock.calls.length, 1);
+      assert.match(String(warn.mock.calls[0]!.arguments[0]), /Agent tools are off.*config failed to load/);
+    } finally { warn.mock.restore(); }
+  } finally { read.mock.restore(); }
 });
 
 test("agent tier: the MCP prompt ask_codebase and research_codebase stay with the tier off; the unregistered tools cannot be called", async () => {

@@ -1,5 +1,5 @@
 import type { LanguageModel } from "ai";
-import { env, getTokenFromConfig, loadConfig, type Token } from "@falkon/shared";
+import { env, getTokenFromConfig, loadConfig, type Config, type Token } from "@falkon/shared";
 
 /** A config `models` entry (the providers wired here). */
 export interface LanguageModelConfig {
@@ -21,20 +21,25 @@ export interface LanguageModelInfo {
   displayName?: string;
 }
 
-/** Config `models`, or one openai-compatible model from LLM_* when the config has none. */
-export async function configuredLanguageModels(): Promise<LanguageModelConfig[]> {
-  const fromConfig = await loadConfig(env.configPath)
-    .then((c) => (c.models ?? []) as LanguageModelConfig[])
-    .catch(() => []);
+/** The config's `models`, or one openai-compatible model from LLM_* when the config has none (`cfg` undefined: it failed to load). */
+function modelsOf(cfg?: Config): LanguageModelConfig[] {
+  const fromConfig = (cfg?.models ?? []) as LanguageModelConfig[];
   if (fromConfig.length) return fromConfig;
   const { LLM_BASE_URL: baseUrl, LLM_MODEL: model, LLM_API_KEY } = process.env;
   return baseUrl && model && LLM_API_KEY ? [{ provider: "openai-compatible", model, baseUrl, token: { env: "LLM_API_KEY" } }] : [];
 }
 
-/** The agent tier (D163): the operator flag is on, a model is usable, and the Product's `agentTools` column is not `false`. */
+export async function configuredLanguageModels(): Promise<LanguageModelConfig[]> {
+  return modelsOf(await loadConfig(env.configPath).catch(() => undefined));
+}
+
+/** The agent tier (D163): the operator flag is on, a model is usable and the Product's `agentTools` column is not `false`. One config load, none when the column is `false`. */
 export async function agentTierOn(column?: boolean | null): Promise<boolean> {
-  if (column === false || !(await loadConfig(env.configPath).then((c) => c.agentTools.enabled, () => false))) return false;
-  return (await configuredLanguageModels()).length > 0;
+  if (column === false) return false;
+  const cfg = await loadConfig(env.configPath).catch((e) => {
+    console.warn(`Agent tools are off: the config failed to load (${e instanceof Error ? e.message : String(e)}).`);
+  });
+  return !!cfg?.agentTools.enabled && modelsOf(cfg).length > 0;
 }
 
 export const toInfo = (m: LanguageModelConfig): LanguageModelInfo => ({ provider: m.provider, model: m.model, ...(m.displayName ? { displayName: m.displayName } : {}) });
