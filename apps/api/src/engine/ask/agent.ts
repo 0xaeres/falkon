@@ -106,9 +106,11 @@ export function agentTools(scope: Scope, selectedRepos: string[], onSource: (s: 
 
 const CACHE_MARK = { providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } } as const;
 
-/** The messages with the cache marker on the newest one (none to add: unchanged). */
-function markNewest(messages: ModelMessage[], mark: object): ModelMessage[] {
-  return Object.keys(mark).length ? [...messages.slice(0, -1), { ...messages.at(-1)!, ...mark } as ModelMessage] : messages;
+/** The messages with cache markers (Anthropic, D232) on the newest one and on the last stable one: the tool message KEEP_STEPS before the last three, whose stubbed form is final, so the next step reads everything up to it. */
+function markCacheable(messages: ModelMessage[]): ModelMessage[] {
+  const tools = messages.flatMap((m, i) => (m.role === "tool" ? [i] : []));
+  const marked = new Set([messages.length - 1, tools[tools.length - 1 - KEEP_STEPS]]);
+  return messages.map((m, i) => (marked.has(i) ? { ...m, ...CACHE_MARK } : m));
 }
 
 /** One step's cost: tokens (0 when the provider reports none) and the UTF-8 bytes of each tool result text the model sees next. */
@@ -209,10 +211,10 @@ async function streamFor(o: Turn, permit: Permit) {
         const steps: StepRecord[] = [];
         let errored = false;
         // Anthropic caches only what is marked (D232); OpenAI-style providers cache by themselves and get no marker.
-        const cacheMark = o.model.provider === "anthropic" ? CACHE_MARK : {};
+        const cached = o.model.provider === "anthropic";
         const result = streamText({
           model,
-          system: [{ role: "system", content: STATIC_PROMPT, ...cacheMark }, ...(dyn ? [{ role: "system" as const, content: dyn }] : [])],
+          system: [{ role: "system", content: STATIC_PROMPT, ...(cached ? CACHE_MARK : {}) }, ...(dyn ? [{ role: "system" as const, content: dyn }] : [])],
           messages: modelMessages(o.messages),
           tools: agentTools(o.scope, repos, (data) => (sources.push(data), writer.write({ type: "data-source", data })), history),
           temperature,
@@ -224,7 +226,7 @@ async function streamFor(o: Turn, permit: Permit) {
           ],
           toolChoice: "auto",
           // The last allowed step may not call a tool, so a capped run still ends with an answer (D192); old search results shrink to stubs in the model's copy (D193).
-          prepareStep: ({ stepNumber, messages }) => ({ messages: markNewest(stubOldSearchResults(messages), cacheMark), ...(stepNumber === MAX_STEPS() - 1 ? { toolChoice: "none" as const } : {}) }),
+          prepareStep: ({ stepNumber, messages }) => ({ messages: cached ? markCacheable(stubOldSearchResults(messages)) : stubOldSearchResults(messages), ...(stepNumber === MAX_STEPS() - 1 ? { toolChoice: "none" as const } : {}) }),
           // A model that capitalises a tool name gets the lowercase tool.
           experimental_repairToolCall: async ({ toolCall, tools, error }) => {
             if (NoSuchToolError.isInstance(error)) {

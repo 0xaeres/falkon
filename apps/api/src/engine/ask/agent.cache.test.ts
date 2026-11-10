@@ -1,5 +1,6 @@
 import { test, before, after, mock } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,6 +22,9 @@ const user = (text: string): UIMessage => ({ id: `u-${text}`, role: "user" as co
 before(() => {
   process.env.ANTHROPIC_API_KEY = "test";
   fs.writeFileSync(path.join(dir, "a.txt"), "hello\n");
+  for (let i = 0; i < 40; i++) fs.writeFileSync(path.join(dir, `file-with-a-long-name-${i}.txt`), "");
+  const git = (...a: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: dir });
+  git("init", "-q"); git("add", "."); git("commit", "-qm", "x");
   mock.method(toolDeps, "getRepo", async (name: string) => (name === REPO ? { name, displayName: null, codeHostType: "genericGitHost", webUrl: null, defaultBranch: "main", isFork: false, isArchived: false, pushedAt: null, indexedAt: null, indexedRevisions: [], path: dir } : undefined));
 });
 after(() => { mock.restoreAll(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -94,4 +98,22 @@ test("openai-compatible bodies carry no cache marker and no provider options", a
   assert.equal(marks(fake.requests), 0);
   assert.doesNotMatch(JSON.stringify(fake.requests), /cache|anthropic|providerOptions/i);
   for (const m of fake.requests[0]!.messages) assert.deepEqual(Object.keys(m).sort(), ["content", "role"]);
+});
+
+test("search-heavy run: markers sit on the system prompt, the last message whose stub form is final, and the newest; at most 4, and the stable prefix never changes", async () => {
+  const tree = { tool: "list_tree", args: { repo: REPO } }; // stubbed once older than three steps
+  const fake = await fakeAnthropic([tree, tree, tree, tree, tree, tree, tree, { text: "<!--answer-->\nok" }]);
+  await drain({ provider: "anthropic", model: "m", baseUrl: fake.url });
+  fake.close();
+  assert.equal(fake.requests.length, 8);
+  const strip = (v: unknown) => JSON.stringify(v, (k, x) => (k === "cache_control" ? undefined : x));
+  fake.requests.forEach((body, n) => {
+    // Request n follows n tool steps: tool message k is body message 2 + 2k; the stable one is k = n - 4.
+    const marked = body.messages.flatMap((m, i) => (lastBlock(m).cache_control ? [i] : []));
+    assert.deepEqual(marked, [...(n >= 4 ? [2 + 2 * (n - 4)] : []), 2 * n], `request ${n}`);
+    assert.deepEqual(body.system![0]!.cache_control, MARK);
+    assert.ok(marks(body) <= 4);
+    const next = fake.requests[n + 1];
+    if (next && n >= 4) assert.equal(strip(body.messages.slice(0, 3 + 2 * (n - 4))), strip(next.messages.slice(0, 3 + 2 * (n - 4))), `stable prefix of request ${n} is unchanged in request ${n + 1}`);
+  });
 });
