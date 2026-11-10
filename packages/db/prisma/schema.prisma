@@ -325,3 +325,15 @@ model DiscussionSyncState {
   importedCount   Int       @default(0)
   skippedCount    Int       @default(0) // malformed source items in the last run; the cursor waits for them
 }
+
+/// Server-model usage per Product (its slug) per UTC day (D231). Increments are one SQL statement (`postgresUsageStore`), never read then write.
+model ModelUsage {
+  product           String
+  day               DateTime @db.Date
+  inputTokens       Int      @default(0)
+  outputTokens      Int      @default(0)
+  cachedInputTokens Int      @default(0)
+  calls             Int      @default(0)
+
+  @@id([product, day])
+}
