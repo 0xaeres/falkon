@@ -5,7 +5,7 @@ import { z } from "zod";
 import { gitToolDefinitions, gitToolNames, historyToolDefinitions, historyToolNames, toolDefinitions, toolNames, toolJsonSchema, type AnyToolDefinition, type Scope } from "@falkon/shared";
 import { buildResearchBrief, CLIENT_RESEARCH_INSTRUCTIONS } from "./ask/brief";
 import { IMPACT_INSTRUCTIONS } from "./ask/impact";
-import { configuredLanguageModels, languageModelsInfo } from "./ask/models";
+import { agentTierOn, languageModelsInfo } from "./ask/models";
 import { languageModelInfo } from "./ask/http";
 import { toolDeps } from "./tools";
 import { familyOn } from "./toolFamily";
@@ -29,7 +29,8 @@ const RESEARCH_DESCRIPTION = "Prepare a repository-scoped research brief for you
 let warnedMode = false;
 
 /** One MCP server per session, retaining the existing tool order, annotations and error text. */
-export async function createMcpServer(scope: Scope, product?: string) {
+/** `agentTools` is the Product row's column: `false` turns the agent tier off for that Product. */
+export async function createMcpServer(scope: Scope, product?: string, agentTools?: boolean | null) {
   // MCP_INSTRUCTIONS=off drops the server instructions (eval ablation); unset or "default" keeps them.
   const mode = process.env.MCP_INSTRUCTIONS;
   if (mode !== undefined && mode !== "default" && mode !== "off" && !warnedMode) {
@@ -65,16 +66,16 @@ export async function createMcpServer(scope: Scope, product?: string) {
       },
     );
   for (const name of toolNames) addDefinition(toolDefinitions[name] as unknown as AnyToolDefinition);
-  const models = await configuredLanguageModels();
-  add(
-    "list_language_models",
-    {
-      description: "Returns the language models this Falkon instance is configured with, so you can pick one for the languageModel parameter of ask_codebase.",
-      annotations: { readOnlyHint: true, idempotentHint: true },
-    },
-    async () => ({ content: [{ type: "text" as const, text: JSON.stringify(await languageModelsInfo()) }] }),
-  );
-  if (models.length > 0) {
+  // The agent tier (D163, D165): the model-backed tools register only when it is on.
+  if (await agentTierOn(agentTools)) {
+    add(
+      "list_language_models",
+      {
+        description: "Returns the language models this Falkon instance is configured with, so you can pick one for the languageModel parameter of ask_codebase.",
+        annotations: { readOnlyHint: true, idempotentHint: true },
+      },
+      async () => ({ content: [{ type: "text" as const, text: JSON.stringify(await languageModelsInfo()) }] }),
+    );
     const schema = z.object({
       query: z.string().describe("The query to ask about the codebase."),
       repos: z.array(z.string()).optional().describe("Repositories the agent may search. Omit to let it use every repository you can see."),
@@ -157,7 +158,7 @@ const SESSION_HEADER = "mcp-session-id";
 const json = (status: number, errorCode: string, message: string) => Response.json({ statusCode: status, errorCode, message }, { status });
 
 /** Streamable HTTP, stateful: a request without a known session id starts one. */
-export async function handleMcpPost(req: Request, scope: Scope, product?: string): Promise<Response> {
+export async function handleMcpPost(req: Request, scope: Scope, product?: string, agentTools?: boolean | null): Promise<Response> {
   const owner = scope.principal ?? "anonymous";
   const id = req.headers.get(SESSION_HEADER);
   const existing = id ? sessions.get(id) : undefined;
@@ -165,7 +166,7 @@ export async function handleMcpPost(req: Request, scope: Scope, product?: string
     if (existing.owner !== owner) return json(403, "INSUFFICIENT_PERMISSIONS", "This session was opened by a different caller.");
     return existing.transport.handleRequest(req);
   }
-  const server = await createMcpServer(scope, product);
+  const server = await createMcpServer(scope, product, agentTools);
   const transport: WebStandardStreamableHTTPServerTransport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: () => crypto.randomUUID(),
     onsessioninitialized: (sid) => {

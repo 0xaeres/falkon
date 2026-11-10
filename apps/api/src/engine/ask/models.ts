@@ -31,6 +31,12 @@ export async function configuredLanguageModels(): Promise<LanguageModelConfig[]>
   return baseUrl && model && LLM_API_KEY ? [{ provider: "openai-compatible", model, baseUrl, token: { env: "LLM_API_KEY" } }] : [];
 }
 
+/** The agent tier (D163): the operator flag is on, a model is usable, and the Product's `agentTools` column is not `false`. */
+export async function agentTierOn(column?: boolean | null): Promise<boolean> {
+  if (column === false || !(await loadConfig(env.configPath).then((c) => c.agentTools.enabled, () => false))) return false;
+  return (await configuredLanguageModels()).length > 0;
+}
+
 export const toInfo = (m: LanguageModelConfig): LanguageModelInfo => ({ provider: m.provider, model: m.model, ...(m.displayName ? { displayName: m.displayName } : {}) });
 /** Models are keyed by provider, model and display name. */
 export const modelKey = (m: LanguageModelInfo) => `${m.provider}-${m.model}-${m.displayName}`;
