@@ -104,6 +104,13 @@ export function agentTools(scope: Scope, selectedRepos: string[], onSource: (s: 
   );
 }
 
+const CACHE_MARK = { providerOptions: { anthropic: { cacheControl: { type: "ephemeral" } } } } as const;
+
+/** The messages with the cache marker on the newest one (none to add: unchanged). */
+function markNewest(messages: ModelMessage[], mark: object): ModelMessage[] {
+  return Object.keys(mark).length ? [...messages.slice(0, -1), { ...messages.at(-1)!, ...mark } as ModelMessage] : messages;
+}
+
 /** One step's cost: tokens (0 when the provider reports none) and the UTF-8 bytes of each tool result text the model sees next. */
 export interface StepRecord { in: number; cached: number; out: number; toolBytes: { tool: string; bytes: number }[] }
 
@@ -201,9 +208,11 @@ async function streamFor(o: Turn, permit: Permit) {
         const sources: ToolSource[] = [];
         const steps: StepRecord[] = [];
         let errored = false;
+        // Anthropic caches only what is marked (D232); OpenAI-style providers cache by themselves and get no marker.
+        const cacheMark = o.model.provider === "anthropic" ? CACHE_MARK : {};
         const result = streamText({
           model,
-          system: [{ role: "system", content: STATIC_PROMPT }, ...(dyn ? [{ role: "system" as const, content: dyn }] : [])],
+          system: [{ role: "system", content: STATIC_PROMPT, ...cacheMark }, ...(dyn ? [{ role: "system" as const, content: dyn }] : [])],
           messages: modelMessages(o.messages),
           tools: agentTools(o.scope, repos, (data) => (sources.push(data), writer.write({ type: "data-source", data })), history),
           temperature,
@@ -215,7 +224,7 @@ async function streamFor(o: Turn, permit: Permit) {
           ],
           toolChoice: "auto",
           // The last allowed step may not call a tool, so a capped run still ends with an answer (D192); old search results shrink to stubs in the model's copy (D193).
-          prepareStep: ({ stepNumber, messages }) => ({ messages: stubOldSearchResults(messages), ...(stepNumber === MAX_STEPS() - 1 ? { toolChoice: "none" as const } : {}) }),
+          prepareStep: ({ stepNumber, messages }) => ({ messages: markNewest(stubOldSearchResults(messages), cacheMark), ...(stepNumber === MAX_STEPS() - 1 ? { toolChoice: "none" as const } : {}) }),
           // A model that capitalises a tool name gets the lowercase tool.
           experimental_repairToolCall: async ({ toolCall, tools, error }) => {
             if (NoSuchToolError.isInstance(error)) {
