@@ -9,6 +9,7 @@ import {
   statusSchema,
   threadSchema,
   threadSummarySchema,
+  type AgentToolsRequest,
   type EditRequest,
   type KnowledgeActionRequest,
   type SetupRequest,
@@ -126,6 +127,9 @@ export const api = {
     request(`${keys.product(id)}/sync`, statusSchema, "POST", input),
   knowledge: (id: string, input: KnowledgeActionRequest) =>
     request(`${keys.product(id)}/knowledge`, statusSchema, "POST", input),
+  /** Sets or clears the Product's agent tools override (D230); answers the status. */
+  agentTools: (id: string, input: AgentToolsRequest) =>
+    request(`${keys.product(id)}/agent-tools`, statusSchema, "PATCH", input),
   newThread: (id: string) => request(keys.threads(id), threadSchema, "POST"),
   /** Ends the answer being written; the engine keeps the question. */
   stopThread: async (productId: string, threadId: string) =>

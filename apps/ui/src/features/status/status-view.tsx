@@ -29,6 +29,7 @@ import {
 import type { Status } from "@falkon/contracts";
 import { api } from "@/lib/api/client";
 import { generationAge } from "@/lib/format";
+import { usageLine } from "./agent-tools";
 import { useMinute } from "./use-minute";
 import { repoState } from "./repo-state";
 import { RepositoryTable } from "./components/repository-table";
@@ -191,6 +192,27 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
           ))}
         </div>
       </Card>
+
+      {status.usage && (
+        <Card className="col-span-12">
+          <CardHeader className="border-b pb-3">
+            <CardTitle>
+              <h2>Model usage today</h2>
+            </CardTitle>
+            <CardDescription>{usageLine(status.usage)}</CardDescription>
+          </CardHeader>
+          <Progress
+            value={Math.min(
+              100,
+              ((status.usage.inputTokens + status.usage.outputTokens) /
+                status.usage.dailyTokens) *
+                100,
+            )}
+            aria-label="Share of the daily token cap used"
+            className="mx-5 my-4 h-1.5 w-auto"
+          />
+        </Card>
+      )}
 
       {status.gaps.length > 0 && (
         <Card className="col-span-12 border-warning/25">
