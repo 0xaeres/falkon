@@ -1198,7 +1198,7 @@ First cycle of the roadmap timebox (platform D199, ends 2026-12-14). Fake model 
 - Budget: about 1.0M subagent tokens and 5 hours (recent cycles used 0.5M to 0.9M for three or four standard slices).
 - Not in this cycle: the checked-evidence shape and `finder` role (D233), `find_code`, any paid run.
 
-### Cycle 25 results (built on `loop/falkon-enterprise-c25`, tip `1bef40b`; awaiting gate 2)
+### Cycle 25 results (built on `loop/falkon-enterprise-c25`, tip `1bef40b`; gate 2 approved 2026-11-10, merged to `main` as `bdacc69`)
 
 Base verification (`15a0251`): typecheck green; contracts 27, shared 332, ui 44 and 119, backend 94 (20 skipped), api 348 (14 skipped); no pre-existing failures.
 
