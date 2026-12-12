@@ -17,11 +17,16 @@ type Live = {
   bytes: number;
   readers: number;
   done: boolean;
+  /** The turn ended in an error or was cut by a limit: readers fail instead of ending cleanly. */
+  failed?: boolean;
   wake: Set<() => void>;
   stop: AbortController;
   headers?: Headers;
   ready: Promise<void>;
 };
+
+// A transport-level failure: the client sees the connection break, not a finished answer, and its watchdog resumes.
+const interrupted = () => new Error("Answer stream interrupted");
 
 export class LiveAnswers {
   private readonly live = new Map<string, Live>();
@@ -99,7 +104,7 @@ export class LiveAnswers {
       start: (controller) => {
         timer = setTimeout(() => {
           release();
-          controller.close();
+          controller.error(interrupted());
         }, this.limits.readerMs);
         timer.unref?.();
       },
@@ -111,7 +116,8 @@ export class LiveAnswers {
           controller.enqueue(entry.chunks[next++]!);
         else {
           release();
-          controller.close();
+          if (entry.failed) controller.error(interrupted());
+          else controller.close();
         }
       },
       cancel: release,
@@ -136,11 +142,13 @@ export class LiveAnswers {
         entry.bytes += r.value.byteLength;
         this.notify(entry);
         if (entry.bytes > this.limits.maxBytes) {
+          entry.failed = true;
           entry.stop.abort();
           break;
         }
       }
     } catch (e) {
+      entry.failed = true;
       console.error("[chat]", e);
     } finally {
       void reader.cancel().catch(() => undefined);

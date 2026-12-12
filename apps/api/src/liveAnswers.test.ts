@@ -43,11 +43,7 @@ test("a stream error mid-answer ends the turn: the buffer is released and a resu
     const r = (await live.start("t", t.make))!;
     t.push("a");
     t.fail(new Error("model died"));
-    assert.equal(
-      await text(r),
-      "a",
-      "the reader gets what was produced, then the end",
-    );
+    await assert.rejects(text(r), /interrupted/, "the reader fails, not a clean end");
     await tick();
     assert.equal(await live.read("t"), undefined);
     const again = turn();
@@ -117,7 +113,7 @@ test("a turn past the replay byte cap is stopped, its readers end, and the buffe
   const r = (await live.start("t", async (s) => ((signal = s), t.make())))!;
   t.push("ab");
   t.push("cdef");
-  assert.equal(await text(r), "abcdef", "readers get what was buffered, then the end");
+  await assert.rejects(text(r), /interrupted/, "readers fail so the client recovers");
   assert.equal(signal.aborted, true, "the model run is aborted");
   await tick();
   assert.equal(await live.read("t"), undefined);
@@ -143,7 +139,7 @@ test("a stale reader is closed after its lifetime and frees its slot while the t
   const live = new LiveAnswers({ maxReaders: 1, readerMs: 30 });
   const t = turn();
   const first = (await live.start("t", t.make))!;
-  assert.equal(await text(first), "", "the reader ends at its deadline with no chunk");
+  await assert.rejects(text(first), /interrupted/, "the reader errors at its deadline, not a clean end");
   const next = (await live.read("t"))!;
   assert.equal(next.status, 200, "the turn still runs and its slot is free");
   t.push("late");
