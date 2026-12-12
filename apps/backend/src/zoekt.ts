@@ -90,3 +90,10 @@ export function removeShards(repoId: number) {
     if (f.startsWith(prefix)) fs.rmSync(path.join(env.indexDir, f), { force: true });
   }
 }
+
+/** True when at least one shard for the repo is on disk. */
+export function hasShards(repoId: number) {
+  if (!fs.existsSync(env.indexDir)) return false;
+  const prefix = shardPrefix(repoId) + "_v";
+  return fs.readdirSync(env.indexDir).some((f) => f.startsWith(prefix));
+}
