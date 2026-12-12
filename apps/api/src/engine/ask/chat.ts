@@ -43,18 +43,29 @@ export async function resolveRepos(names: string[], scope: Scope) {
   return names;
 }
 
-/** The chat's name from its first question; undefined (the chat keeps its fallback name) while the model's breaker is open or the model is at its cap. Never takes a slot. Its usage counts toward `product`'s day (D231). */
-export async function chatName(question: string, m: LanguageModelConfig, product?: string) {
-  if (!breaker.allowsNaming(m)) return undefined;
-  const { model } = await aiModel(m);
+/** Naming's own concurrency cap per model, apart from the answers' slots: a saturated model skips naming rather than queue it. */
+export const MAX_NAMING = 8;
+const NAME_MS = () => Number(process.env.FALKON_NAME_TIMEOUT_MS ?? 15_000);
+const naming = new Map<string, number>();
+
+/** The chat's name from its first question; undefined (the chat keeps its fallback name) while the model's breaker is open, its naming slots are taken, or `stop` (the turn's Stop) fires. Bounded by NAME_MS. Its usage counts toward `product`'s day (D231). */
+export async function chatName(question: string, m: LanguageModelConfig, product?: string, stop?: AbortSignal) {
+  const id = `${m.provider}/${m.model}`;
+  if (stop?.aborted || !breaker.allowsNaming(m) || (naming.get(id) ?? 0) >= MAX_NAMING) return undefined;
+  naming.set(id, (naming.get(id) ?? 0) + 1);
   try {
-    const { text, usage } = await generateText({ model, prompt: CHAT_NAME_PROMPT(question) });
+    const { model } = await aiModel(m);
+    const abortSignal = AbortSignal.any([AbortSignal.timeout(NAME_MS()), ...(stop ? [stop] : [])]);
+    const { text, usage } = await generateText({ model, prompt: CHAT_NAME_PROMPT(question), abortSignal });
     breaker.noted(m, true);
     await recordUsage(product, spent([usage], "chat name"));
     return text;
   } catch (e) {
+    if (stop?.aborted) return undefined;
     if (countsAsFailure(e)) breaker.noted(m, false);
     throw e;
+  } finally {
+    naming.set(id, (naming.get(id) ?? 1) - 1);
   }
 }
 

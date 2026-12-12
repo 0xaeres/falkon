@@ -10,6 +10,12 @@ import { dynamicPrompt, STATIC_PROMPT, type Audience } from "./prompt";
 import { cachedOf, recordUsage, spent } from "./usage";
 
 const MAX_STEPS = () => Number(process.env.FALKON_CHAT_MAX_STEP_COUNT ?? 30);
+/** A provider that goes silent this long mid-call, or a turn that runs this long, ends as an error that counts against the model. Read per call so tests can shorten them. */
+const IDLE_MS = () => Number(process.env.FALKON_MODEL_IDLE_MS ?? 60_000);
+const TOTAL_MS = () => Number(process.env.FALKON_MODEL_TOTAL_MS ?? 600_000);
+const STALLED = "The model stopped responding. Try again.";
+/** An abort or timeout the caller did not ask for: only the SDK's own idle or total deadline raises one while our signal is still clear. */
+const deadlineHit = (error: unknown, signal: AbortSignal) => !signal.aborted && error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError");
 
 /** The most bytes of one tool result the model sees (D191). Sources sent to the UI are not capped. */
 export const MODEL_TOOL_OUTPUT_MAX_BYTES = 16_384;
@@ -199,6 +205,7 @@ async function streamFor(o: Turn, permit: Permit) {
   const stop = new AbortController();
   const signal = o.abortSignal ? AbortSignal.any([o.abortSignal, stop.signal]) : stop.signal;
   const stream = createUIMessageStream({
+    onError: (e) => (deadlineHit(e, signal) ? STALLED : e instanceof Error ? e.message : String(e)),
     originalMessages: o.messages,
     onFinish: async ({ messages }) => o.onFinish?.(messages),
     execute: async ({ writer }) => {
@@ -219,6 +226,7 @@ async function streamFor(o: Turn, permit: Permit) {
           tools: agentTools(o.scope, repos, (data) => (sources.push(data), writer.write({ type: "data-source", data })), history),
           temperature,
           abortSignal: signal,
+          timeout: { chunkMs: IDLE_MS(), totalMs: TOTAL_MS() },
           stopWhen: [
             ({ steps }) => steps.length >= MAX_STEPS(),
             // Usage is known per step, so the token cap is checked between steps; a run that was already answering ends on its own and is not "stopped".
@@ -240,6 +248,12 @@ async function streamFor(o: Turn, permit: Permit) {
             steps.push(r);
             reported.push(step.usage);
             console.log(`[ask] step ${steps.length} in=${r.in} cached=${r.cached} out=${r.out} tools=${r.toolBytes.map((t) => `${t.tool}:${t.bytes}`).join(",")}`);
+          },
+          // The SDK's own idle or total deadline aborts the run (not an error event); our signal is clear then, so it is the model's failure.
+          onAbort: () => {
+            if (signal.aborted) return;
+            errored = true;
+            permit.failure();
           },
           onError: ({ error }) => {
             console.error("[ask]", error);

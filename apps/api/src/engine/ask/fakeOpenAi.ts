@@ -12,6 +12,7 @@ export async function fakeOpenAi(initial: Turn[] = [], title: string | null = "A
   const requests: { messages: { role: string; content?: unknown }[]; stream?: boolean; tools?: unknown[] }[] = [];
   let next = 0;
   let nameRequests = 0;
+  let titleHold: Promise<void> | null = null;
   const open = new Set<http.ServerResponse>();
   const server = http.createServer(async (req, res) => {
     const chunks: Buffer[] = [];
@@ -21,6 +22,7 @@ export async function fakeOpenAi(initial: Turn[] = [], title: string | null = "A
     if (!body.stream) {
       // generateText: the chat name (a null title is a client error, which the SDK does not retry).
       nameRequests++;
+      if (titleHold) await titleHold;
       if (chatTitle === null) return void res.writeHead(400).end("no title");
       res.setHeader("content-type", "application/json");
       return void res.end(JSON.stringify({ ...base, object: "chat.completion", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: chatTitle } }], usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } }));
@@ -67,6 +69,8 @@ export async function fakeOpenAi(initial: Turn[] = [], title: string | null = "A
       requests.length = 0;
     },
     setTitle: (t: string | null) => void (chatTitle = t),
+    /** The chat-name response waits for this promise (a stalled provider); null stops holding. */
+    holdTitle: (p: Promise<void> | null) => void (titleHold = p),
     close: () => {
       for (const r of open) r.destroy();
       server.close();

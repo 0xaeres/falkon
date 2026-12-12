@@ -39,7 +39,7 @@ export async function uiChatResponse(o: {
     throw e;
   }
   // Started now so the stream does not wait for it; a failure only leaves the chat unnamed.
-  const name = o.nameFrom === undefined ? undefined : chatName(o.nameFrom, model, o.productId).catch(() => undefined);
+  const name = o.nameFrom === undefined ? undefined : chatName(o.nameFrom, model, o.productId, o.abortSignal).catch(() => undefined);
   const stream = await createMessageStream({
     permit,
     product: o.productId,

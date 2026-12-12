@@ -4,13 +4,16 @@ import assert from "node:assert/strict";
 import { scopeFor } from "@falkon/shared";
 import { createMessageStream } from "./agent";
 import { breaker, MAX_CONCURRENT, OPEN_MS } from "./breaker";
-import { chatName } from "./chat";
+import { chatName, MAX_NAMING } from "./chat";
 import { fakeOpenAi } from "./fakeOpenAi";
 import { AskError } from "./errors";
 
 const user = { id: "u1", role: "user" as const, parts: [{ type: "text" as const, text: "What does it do?" }] };
 let url = "";
 const model = () => ({ provider: "openai-compatible", model: "m", baseUrl: url });
+// The SDK leaves its idle timer pending after an aborted run; a short default keeps the test process from lingering 60 s.
+const IDLE_DEFAULT = "2000";
+process.env.FALKON_MODEL_IDLE_MS = IDLE_DEFAULT;
 const fake = await fakeOpenAi();
 url = fake.url;
 
@@ -178,4 +181,79 @@ test("naming failures count against the model; a client error does not", async (
   for (let i = 0; i < 6; i++) await chatName("q", model()).catch(() => undefined);
   assert.equal(await refused(), undefined, "400s do not count");
   fake.setTitle("A title");
+});
+
+test("a provider that stalls mid-answer ends the turn as a visible error that counts as a failure", async () => {
+  process.env.FALKON_MODEL_IDLE_MS = "150";
+  try {
+    fake.play([{ hang: "<!--answer-->\nhalf" }]);
+    const r = (await turn()).getReader();
+    const chunks: { type: string; errorText?: string }[] = [];
+    try { for (let c = await r.read(); !c.done; c = await r.read()) chunks.push(c.value as never); } catch { /* ends */ }
+    assert.equal(chunks.find((c) => c.type === "error")?.errorText, "The model stopped responding. Try again.");
+    for (let i = 0; i < 4; i++) await run();
+    assert.equal((await refused())?.errorCode, "MODEL_UNAVAILABLE", "five stalls open the breaker");
+  } finally { process.env.FALKON_MODEL_IDLE_MS = IDLE_DEFAULT; }
+});
+
+test("a turn that runs past the total deadline ends as the same visible error and counts as a failure", async () => {
+  process.env.FALKON_MODEL_TOTAL_MS = "150";
+  try {
+    fake.play([{ hang: "<!--answer-->\nslow" }]);
+    for (let i = 0; i < 5; i++) await run();
+    assert.equal((await refused())?.errorCode, "MODEL_UNAVAILABLE");
+  } finally { delete process.env.FALKON_MODEL_TOTAL_MS; }
+});
+
+test("a stall on one model opens only that model's breaker", async () => {
+  process.env.FALKON_MODEL_IDLE_MS = "100";
+  try {
+    fake.play([{ hang: "<!--answer-->\nhalf" }]);
+    for (let i = 0; i < 5; i++) await run();
+    assert.equal((await refused())?.errorCode, "MODEL_UNAVAILABLE");
+    assert.doesNotThrow(() => breaker.admit({ provider: "openai-compatible", model: "other" }).release());
+  } finally { process.env.FALKON_MODEL_IDLE_MS = IDLE_DEFAULT; }
+});
+
+test("naming: a stalled title call is cut at its deadline and counts as the model's failure", async () => {
+  process.env.FALKON_NAME_TIMEOUT_MS = "100";
+  const hold = Promise.withResolvers<void>();
+  fake.holdTitle(hold.promise);
+  try {
+    for (let i = 0; i < 5; i++) await assert.rejects(chatName("q", model()));
+    assert.equal((await refused())?.errorCode, "MODEL_UNAVAILABLE", "five stalled titles open the breaker");
+  } finally { fake.holdTitle(null); hold.resolve(); delete process.env.FALKON_NAME_TIMEOUT_MS; }
+});
+
+test("naming takes its own permit: at MAX_NAMING in flight the next skips (no call), answers keep every slot, a finished title frees its permit", async () => {
+  const hold = Promise.withResolvers<void>();
+  fake.holdTitle(hold.promise);
+  const before = fake.nameRequests;
+  const stop = new AbortController();
+  const inflight = Array.from({ length: MAX_NAMING }, () => chatName("q", model(), undefined, stop.signal));
+  await until(() => fake.nameRequests === before + MAX_NAMING);
+  assert.equal(slotsFree(), true, "naming held no answer slot");
+  assert.equal(await chatName("q", model()), undefined, "saturated: skipped");
+  assert.equal(fake.nameRequests, before + MAX_NAMING);
+  hold.resolve();
+  assert.deepEqual(await Promise.all(inflight), Array(MAX_NAMING).fill("A title"));
+  fake.holdTitle(null);
+  assert.equal(await chatName("q", model()), "A title", "permits released");
+});
+
+test("naming is cancelled with the turn: Stop aborts the title call, no error, no failure counted, permit freed", async () => {
+  const hold = Promise.withResolvers<void>();
+  fake.holdTitle(hold.promise);
+  const stop = new AbortController();
+  const before = fake.nameRequests;
+  const named = chatName("q", model(), undefined, stop.signal);
+  await until(() => fake.nameRequests === before + 1);
+  stop.abort();
+  assert.equal(await named, undefined);
+  hold.resolve();
+  fake.holdTitle(null);
+  fake.play([{ text: "<!--answer-->\nok" }]);
+  for (let i = 0; i < 6; i++) await chatName("q", model(), undefined, AbortSignal.abort());
+  assert.equal(await refused(), undefined, "aborts never open the breaker");
+  assert.equal(await chatName("q", model()), "A title");
 });
