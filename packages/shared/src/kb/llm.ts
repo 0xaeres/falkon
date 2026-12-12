@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { toolJsonSchema } from "../toolJsonSchema";
+import { createModelBreaker } from "../modelBreaker";
 import { MAX_STEPS_PER_AGENT, SUBMIT_NUDGES } from "./limits";
 
 // ---- budget ---------------------------------------------------------------
@@ -80,62 +81,100 @@ export const llmConfigured = (env: NodeJS.ProcessEnv = process.env): boolean => 
  */
 export const estimateTokens = (files: { size: number }[], cap: number): number => Math.min(cap, Math.ceil(files.reduce((n, f) => n + f.size, 0) / 4));
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Resolves after `ms`; rejects as soon as `signal` aborts. */
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason);
+    const onAbort = () => (clearTimeout(timer), reject(signal!.reason));
+    const timer = setTimeout(() => (signal?.removeEventListener("abort", onAbort), resolve()), ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
 
-/** OpenAI-compatible chat completions. Retries rate limits and 5xx with jittered backoff (0.5x to 1.5x). */
+const NETWORK_CODES = /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|UND_ERR_\w+)$/;
+/** A thrown fetch error that is the provider's or the network's fault: timeout or connection failure. */
+const isNetworkError = (e: unknown): boolean => {
+  if (!(e instanceof Error)) return false;
+  if (e.name === "TimeoutError") return true;
+  if (e instanceof TypeError && e.message === "fetch failed") return true;
+  const code = (e.cause as { code?: unknown } | undefined)?.code ?? (e as { code?: unknown }).code;
+  return typeof code === "string" && NETWORK_CODES.test(code);
+};
+
+/** Breaker state for scans lives in this process only: each worker trips and recovers on its own. */
+const defaultBreaker = createModelBreaker();
+
+/**
+ * OpenAI-compatible chat completions. Retries rate limits, 5xx and network failures with jittered backoff (0.5x to 1.5x);
+ * the wait and the call both stop on `signal`. Per base URL and model, five consecutive calls that end in such a failure open
+ * a circuit breaker (one recovery probe after the window, at most 8 calls in flight); an open breaker refuses with ModelUnavailableError.
+ */
 export function openAiClient(
   cfg: LlmConfig,
-  opts: { retries?: number; timeoutMs?: number; random?: () => number; sleep?: (ms: number) => Promise<void> } = {},
+  opts: { retries?: number; timeoutMs?: number; random?: () => number; sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; breaker?: ReturnType<typeof createModelBreaker> } = {},
 ): LlmClient {
   const retries = opts.retries ?? 4;
   const random = opts.random ?? Math.random;
   const wait = opts.sleep ?? sleep;
+  const breaker = opts.breaker ?? defaultBreaker;
   return {
     async chat(req, signal) {
+      signal?.throwIfAborted();
+      const permit = breaker.admit({ provider: cfg.baseUrl, model: req.model });
       let lastErr: unknown;
-      for (let attempt = 0; attempt <= retries; attempt++) {
-        if (attempt > 0) {
-          await wait(Math.min(30_000, 1000 * 2 ** attempt) * (0.5 + random()));
-          signal?.throwIfAborted();
-        }
-        try {
-          const timeout = AbortSignal.timeout(opts.timeoutMs ?? 10 * 60_000);
-          const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
-            method: "POST",
-            headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
-            body: JSON.stringify({
-              model: req.model,
-              messages: req.messages,
-              ...(req.tools?.length
-                ? { tools: req.tools, tool_choice: req.forceTool ? { type: "function", function: { name: req.forceTool } } : "auto" }
-                : {}),
-              ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
-              temperature: 0.1,
-            }),
-            signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-          });
-          if (res.status === 429 || res.status >= 500) {
-            lastErr = new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 300)}`);
-            continue;
+      let transient = false;
+      try {
+        for (let attempt = 0; attempt <= retries; attempt++) {
+          if (attempt > 0) {
+            await wait(Math.min(30_000, 1000 * 2 ** attempt) * (0.5 + random()), signal);
+            signal?.throwIfAborted();
           }
-          if (!res.ok) throw new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 500)}`);
-          const json = (await res.json()) as any;
-          const choice = json.choices?.[0];
-          if (!choice?.message) throw new Error("LLM returned no message");
-          return {
-            message: choice.message,
-            finishReason: choice.finish_reason ?? "",
-            promptTokens: json.usage?.prompt_tokens ?? 0,
-            cachedTokens: json.usage?.prompt_tokens_details?.cached_tokens ?? json.usage?.prompt_cache_hit_tokens ?? 0,
-            completionTokens: json.usage?.completion_tokens ?? 0,
-          };
-        } catch (e) {
-          if (signal?.aborted) throw e;
-          if ((e as Error).message?.startsWith("LLM 4")) throw e; // non-retryable client error
-          lastErr = e;
+          try {
+            const timeout = AbortSignal.timeout(opts.timeoutMs ?? 10 * 60_000);
+            const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
+              method: "POST",
+              headers: { "content-type": "application/json", authorization: `Bearer ${cfg.apiKey}` },
+              body: JSON.stringify({
+                model: req.model,
+                messages: req.messages,
+                ...(req.tools?.length
+                  ? { tools: req.tools, tool_choice: req.forceTool ? { type: "function", function: { name: req.forceTool } } : "auto" }
+                  : {}),
+                ...(req.maxTokens ? { max_tokens: req.maxTokens } : {}),
+                temperature: 0.1,
+              }),
+              signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+            });
+            if (res.status === 429 || res.status >= 500) {
+              lastErr = new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 300)}`);
+              transient = true;
+              continue;
+            }
+            if (!res.ok) throw new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 500)}`);
+            const json = (await res.json()) as any;
+            const choice = json.choices?.[0];
+            if (!choice?.message) throw new Error("LLM returned no message");
+            permit.success();
+            return {
+              message: choice.message,
+              finishReason: choice.finish_reason ?? "",
+              promptTokens: json.usage?.prompt_tokens ?? 0,
+              cachedTokens: json.usage?.prompt_tokens_details?.cached_tokens ?? json.usage?.prompt_cache_hit_tokens ?? 0,
+              completionTokens: json.usage?.completion_tokens ?? 0,
+            };
+          } catch (e) {
+            if (signal?.aborted) throw e;
+            if ((e as Error).message?.startsWith("LLM 4")) throw e; // non-retryable client error
+            lastErr = e;
+            transient = isNetworkError(e);
+          }
         }
+        throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+      } catch (e) {
+        if (transient && !signal?.aborted) permit.failure();
+        throw e;
+      } finally {
+        permit.release(); // no-op once settled; frees the slot for an abort or a permanent error
       }
-      throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
     },
   };
 }

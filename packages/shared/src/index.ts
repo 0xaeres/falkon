@@ -18,3 +18,4 @@ export * from "./provenance";
 export * from "./signals";
 export * from "./archify";
 export * from "./usage";
+export * from "./modelBreaker";

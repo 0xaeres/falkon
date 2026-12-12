@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { openAiClient, type LlmConfig } from "./kb/llm";
+import { openAiClient as rawClient, type LlmConfig } from "./kb/llm";
+import { createModelBreaker } from "./modelBreaker";
+
+/** A fresh breaker per client, so these runs of failing calls do not trip a shared one. */
+const openAiClient = (c: LlmConfig, o: Parameters<typeof rawClient>[1] = {}) => rawClient(c, { breaker: createModelBreaker(), ...o });
 
 const cfg: LlmConfig = { baseUrl: "http://llm.test", apiKey: "k", model: "m" };
 const req = { model: "m", messages: [{ role: "user" as const, content: "hi" }] };
