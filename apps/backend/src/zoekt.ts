@@ -91,9 +91,12 @@ export function removeShards(repoId: number) {
   }
 }
 
-/** True when at least one shard for the repo is on disk. */
-export function hasShards(repoId: number) {
-  if (!fs.existsSync(env.indexDir)) return false;
+/** True when the repo has a complete shard set: .00000.zoekt upward with no gap, and no interrupted .tmp file. */
+export function hasShards(repoId: number, dir = env.indexDir) {
+  if (!fs.existsSync(dir)) return false;
   const prefix = shardPrefix(repoId) + "_v";
-  return fs.readdirSync(env.indexDir).some((f) => f.startsWith(prefix));
+  const files = fs.readdirSync(dir).filter((f) => f.startsWith(prefix));
+  if (files.some((f) => f.endsWith(".tmp"))) return false;
+  const nums = new Set(files.map((f) => /\.(\d{5})\.zoekt$/.exec(f)?.[1]).filter((n) => n !== undefined).map(Number));
+  return nums.size > 0 && [...nums].every((_, i) => nums.has(i));
 }

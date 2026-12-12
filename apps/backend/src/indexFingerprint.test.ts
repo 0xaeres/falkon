@@ -30,17 +30,23 @@ test("fingerprint: each input change differs", () => {
   differs({ repo: { ...base.repo, webUrl: null } });
 });
 
+test("fingerprint: unrelated settings do not change it", () => {
+  const settings = { ...base.settings, reindexIntervalMs: 1, maxRepoIndexingJobConcurrency: 9 } as FingerprintInputs["settings"];
+  assert.equal(fp({ settings }), fp());
+});
+
 test("fingerprint: missing ref differs from a ref literally named missing", () => {
   assert.notEqual(fp({ revisions: { "refs/heads/main": null } }), fp({ revisions: { "refs/heads/main": "missing" } }));
 });
 
-const ok = { stored: fp(), current: fp(), previousStatus: "INDEXED", hasShards: true };
+const ok = { stored: fp(), current: fp(), hasShards: true };
 test("skip: unchanged + INDEXED + shards", () => assert.equal(shouldSkipIndex(ok), true));
 test("skip: new commit indexes", () => assert.equal(shouldSkipIndex({ ...ok, current: fp({ revisions: { ...base.revisions, "refs/heads/main": "zzz" } }) }), false));
 test("skip: missing shard indexes", () => assert.equal(shouldSkipIndex({ ...ok, hasShards: false }), false));
-test("skip: previous FAILED indexes", () => assert.equal(shouldSkipIndex({ ...ok, previousStatus: "FAILED" }), false));
-test("skip: previous SYNCING/PENDING indexes", () => {
-  for (const s of ["SYNCING", "PENDING"]) assert.equal(shouldSkipIndex({ ...ok, previousStatus: s }), false);
-});
 test("skip: null stored fingerprint indexes", () => assert.equal(shouldSkipIndex({ ...ok, stored: null }), false));
 test("skip: changed config indexes", () => assert.equal(shouldSkipIndex({ ...ok, current: fp({ settings: { ...base.settings, maxFileSize: 1 } }) }), false));
+
+test("skip: a failed index leaves the fingerprint null, so the next job indexes", () => {
+  // the job nulls the stored fingerprint when it starts and writes one only after indexRepo succeeds
+  assert.equal(shouldSkipIndex({ ...ok, stored: null }), false);
+});

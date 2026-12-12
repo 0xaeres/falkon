@@ -10,6 +10,7 @@ import { cloneOrFetch, git, localDefaultBranch, repoStats, sortedRefs, upsertGit
 import { loadContextResolver } from "./productResolve";
 import { claimIndexRequests, claimSyncRequests, deleteKnowledge, noticeIgnoredContexts, removeOrphans, resolveProducts, syncConnection, syncConnectionRows } from "./sync";
 import { hasShards, indexRepo, removeShards, writeZoektGitConfig } from "./zoekt";
+import { oncePlusFollowUp } from "./oncePlusFollowUp";
 import { indexFingerprint, shouldSkipIndex } from "./indexFingerprint";
 import { kbModelReady, kbSelected, runKnowledgeScan } from "./kb/scan";
 import { importDiscussions, snapshotSource } from "./discussions";
@@ -40,7 +41,7 @@ async function reloadConfig() {
 
 // ---- connection sync -----------------------------------------------------------------
 
-const connQueue = new Queue<{ name: string }>("connection-sync", {
+const connQueue = new Queue<{ name: string; manual?: boolean }>("connection-sync", {
   connection,
   defaultJobOptions: { removeOnComplete: 100, removeOnFail: 100, attempts: 1 },
 });
@@ -54,13 +55,16 @@ const enqueueIndex = (repoId: number) =>
   indexQueue.add("index", { repoId }, { jobId: `index-${repoId}-${Math.floor(Date.now() / 60_000)}` });
 
 let pendingConnections = 0;
-const connWorker = new Worker<{ name: string }>(
+const connWorker = new Worker<{ name: string; manual?: boolean }>(
   "connection-sync",
   async (job) => {
     const ids = await syncConnection(job.data.name);
-    // New repos index right away; known ones wait for the reindex schedule.
-    const fresh = await prisma.repo.findMany({ where: { id: { in: ids }, lastIndexedAt: null }, select: { id: true } });
-    for (const r of fresh) await enqueueIndex(r.id);
+    // New repos index right away; known ones wait for the reindex schedule, unless the user asked for this sync.
+    const fresh = job.data.manual ? ids.map((id) => ({ id })) : await prisma.repo.findMany({ where: { id: { in: ids }, lastIndexedAt: null }, select: { id: true } });
+    // SYNCING at enqueue time keeps the status "in flight" until every repo of the round has finished.
+    if (job.data.manual) await prisma.repo.updateMany({ where: { id: { in: ids }, kind: RepoKind.CODE }, data: { status: RepoStatus.SYNCING } });
+    // a manual round must not dedupe against a same-minute job that already finished, or its repos would stay SYNCING
+    for (const r of fresh) await (job.data.manual ? indexQueue.add("index", { repoId: r.id }, { jobId: `index-${r.id}-manual-${Date.now()}` }) : enqueueIndex(r.id));
   },
   { connection, concurrency: DEFAULT_SETTINGS.maxConnectionSyncJobConcurrency },
 );
@@ -115,26 +119,20 @@ async function resolveRevisions(dir: string, revisions: string[]) {
 }
 
 // jobIds dedupe only within a minute (retries and kb hand-offs use unique ids), so two jobs for one repo can reach the worker.
-const indexing = new Set<number>();
+const runIndexJob = oncePlusFollowUp((repoId: number) => indexJob(repoId));
 
 const worker = new Worker<{ repoId: number }>(
   "repo-index",
-  async (job) => {
-    if (indexing.has(job.data.repoId)) return;
-    indexing.add(job.data.repoId);
-    try {
-      await indexJob(job.data.repoId);
-    } finally {
-      indexing.delete(job.data.repoId);
-    }
-  },
+  (job) => runIndexJob(job.data.repoId),
   { connection, concurrency: DEFAULT_SETTINGS.maxRepoIndexingJobConcurrency },
 );
 
 async function indexJob(repoId: number) {
   const repo = await prisma.repo.findUnique({ where: { id: repoId }, include: { connections: { include: { connection: true } } } });
   if (!repo) return;
-  await prisma.repo.update({ where: { id: repo.id }, data: { status: "SYNCING", error: null } });
+  // The stored fingerprint is read above and nulled now: a crash or failed index then forces a reindex next time.
+  const storedFingerprint = repo.indexFingerprint;
+  await prisma.repo.update({ where: { id: repo.id }, data: { status: "SYNCING", error: null, indexFingerprint: null } });
   const signal = AbortSignal.timeout(settings.repoIndexTimeoutMs);
   try {
     if (repo.kind === RepoKind.KNOWLEDGE) {
@@ -163,10 +161,10 @@ async function indexJob(repoId: number) {
     const fingerprint = indexFingerprint({
       revisions: await resolveRevisions(dir, revisions),
       head: defaultBranch ?? null,
-      settings: { ...settings, alwaysIndex: process.env.ALWAYS_INDEX_FILE_PATTERNS ?? "" },
+      settings: { maxFileSize: settings.maxFileSize, maxTrigramCount: settings.maxTrigramCount, alwaysIndex: process.env.ALWAYS_INDEX_FILE_PATTERNS ?? "" },
       repo,
     });
-    const unchanged = shouldSkipIndex({ stored: repo.indexFingerprint, current: fingerprint, previousStatus: repo.status, hasShards: hasShards(repo.id) });
+    const unchanged = shouldSkipIndex({ stored: storedFingerprint, current: fingerprint, hasShards: hasShards(repo.id) });
     if (!unchanged) await indexRepo(repo.id, repo.name, dir, revisions, signal, settings);
     // The repo may have been dropped from config while we were indexing. Its row is gone, so
     // cleanup will never find the shards we just wrote; do it here.
@@ -225,7 +223,7 @@ const claimRequests = coalesce(async () => {
   for (const name of await claimSyncRequests()) {
     claimed++;
     pendingConnections += 1;
-    await connQueue.add("sync", { name }, { jobId: `sync-${name}-${Date.now()}` });
+    await connQueue.add("sync", { name, manual: true }, { jobId: `sync-${name}-${Date.now()}` });
   }
   // a requested retry must not be deduped against the failed job of the same minute
   for (const repoId of await claimIndexRequests()) {

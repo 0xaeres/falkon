@@ -17,10 +17,9 @@ export function indexFingerprint(i: FingerprintInputs): string {
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([r, sha]) => [r, sha === null ? { missing: true } : sha]);
   return createHash("sha256")
-    .update(JSON.stringify([INDEX_INPUT_VERSION, revisions, i.head, i.settings, i.repo.name, i.repo.displayName ?? null, i.repo.webUrl ?? null, i.repo.isFork, i.repo.isArchived, i.repo.isPublic]))
+    .update(JSON.stringify([INDEX_INPUT_VERSION, revisions, i.head, i.settings.maxFileSize, i.settings.maxTrigramCount, i.settings.alwaysIndex, i.repo.name, i.repo.displayName ?? null, i.repo.webUrl ?? null, i.repo.isFork, i.repo.isArchived, i.repo.isPublic]))
     .digest("hex");
 }
 
-/** Skip zoekt only when nothing changed, the last run finished, and its shards are still on disk. */
-export const shouldSkipIndex = (a: { stored: string | null; current: string; previousStatus: string; hasShards: boolean }) =>
-  a.stored !== null && a.stored === a.current && a.previousStatus === "INDEXED" && a.hasShards;
+/** Skip zoekt only when nothing changed and complete shards are on disk. A job nulls the stored fingerprint when it starts, so an interrupted or failed run never matches. */
+export const shouldSkipIndex = (a: { stored: string | null; current: string; hasShards: boolean }) => a.stored !== null && a.stored === a.current && a.hasShards;
