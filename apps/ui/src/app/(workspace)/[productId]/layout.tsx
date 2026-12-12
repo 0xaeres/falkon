@@ -9,6 +9,7 @@ async function Workspace({ children, params }: Props) {
   const { productId } = await params;
   const beta = process.env.FALKON_BETA_PRODUCT !== undefined;
   const tester = beta && (await headers()).get("x-falkon-beta-operator") === "0";
+  const noticePending = tester && (await headers()).get("x-falkon-beta-notice") !== "1";
   const initialProduct = (await engineProduct(productId).catch((e) => {
     if (e instanceof SignInRequired) redirect("/account");
     throw e;
@@ -18,6 +19,7 @@ async function Workspace({ children, params }: Props) {
       key={productId}
       beta={beta}
       tester={tester}
+      noticePending={noticePending}
       productId={productId}
       initialProduct={initialProduct}
     >

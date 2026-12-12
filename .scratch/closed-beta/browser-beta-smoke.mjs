@@ -92,6 +92,27 @@ await scenario("sign in alice, bob", async () => {
   return `alice -> ${pages.alice.url()}; bob -> ${pages.bob.url()}`;
 });
 
+const noticeText = "Beta notice. During this beta, the messages you send and the answers Falkon gives are recorded and kept for 30 days so the Falkon team can review and improve answer quality. Only authorised beta reviewers can read them. Do not enter passwords, keys or other secrets, or anything you are not allowed to share. By continuing you agree to this.";
+for (const who of ["alice", "bob"]) {
+  await scenario(`${who}: notice shows before the first chat, blocks sending until Accept`, async () => {
+    const p = pages[who];
+    await p.goto("/fixtures/chat");
+    const accept = p.getByRole("button", { name: "Accept" });
+    await accept.waitFor({ timeout: 30000 });
+    must((await p.getByRole("dialog").innerText()).includes(noticeText), "notice text differs");
+    const blocked = await ctx[who].request.post("/api/products/fixtures/threads", { headers: { origin: ui, "content-type": "application/json" }, data: {}, maxRedirects: 0 });
+    const msg = await blocked.text();
+    must(blocked.status() === 403 && msg.includes("Accept the beta notice first."), `create before Accept: ${blocked.status()} ${msg}`);
+    must(await p.getByRole("button", { name: "Send question" }).count() === 0 || !(await p.getByRole("button", { name: "Send question" }).isEnabled()), "Send enabled behind notice");
+    await accept.click();
+    await accept.waitFor({ state: "detached", timeout: 15000 });
+    await p.reload();
+    await p.getByRole("textbox", { name: "Ask about Fixtures" }).waitFor({ timeout: 30000 });
+    must(await p.getByRole("button", { name: "Accept" }).count() === 0, "notice shown again after Accept");
+    return `create before Accept -> ${blocked.status()} ${msg}; notice gone after Accept and reload`;
+  });
+}
+
 for (const who of ["alice", "bob"]) {
   await scenario(`${who}: shared Product status page and search`, async () => {
     const p = pages[who];
@@ -204,6 +225,7 @@ await scenario("operator: legacy chats and Product management", async () => {
   const p = pages.op;
   await p.goto("/fixtures/chat");
   await waitFor(async () => (await threadLinks(p)).length > 0, "operator rail", 20);
+  must(await p.getByRole("button", { name: "Accept" }).count() === 0, "operator sees the notice");
   const links = await threadLinks(p);
   must(links.includes(legacy.id), `legacy ${legacy.id} not listed: [${links}]`);
   must(!links.includes(threadIds.alice) && !links.includes(threadIds.bob), "operator list shows tester chats");
@@ -220,11 +242,32 @@ await scenario("operator: legacy chats and Product management", async () => {
   return out.join("; ");
 });
 
-let oldCookie, logMark = 0;
+// A signed-in verdict can sit in the UI proxy cache (15 s) after the session dies elsewhere; the workspace layout then
+// meets a 401 from the engine and must redirect to /account instead of rendering or logging an error.
+const logSince = new Date().toISOString();
+await scenario("session killed behind the proxy cache: workspace page redirects to /account", async () => {
+  const login = await fetch(`${ui}/api/auth/sign-in/email`, { method: "POST", headers: { "content-type": "application/json", origin: ui }, body: JSON.stringify({ email: creds.bob[0], password: creds.bob[1] }) });
+  must(login.ok, `sign-in ${login.status}`);
+  const cookie = login.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const warm = await fetch(`${ui}/fixtures/status`, { headers: { cookie }, redirect: "manual" });
+  must(warm.status === 200, `warm page ${warm.status}`);
+  const out = await fetch(`${admin}/api/auth/sign-out`, { method: "POST", headers: { "content-type": "application/json", origin: ui, cookie }, body: "{}" });
+  must(out.ok, `engine sign-out ${out.status}`);
+  const seen = [];
+  for (const path of ["/fixtures/status", "/"]) {
+    const res = await fetch(ui + path, { headers: { cookie }, redirect: "manual" });
+    const html = await res.text();
+    const redirected = (res.status === 307 && new URL(res.headers.get("location"), ui).pathname === "/account") || html.includes("NEXT_REDIRECT;replace;/account");
+    must(redirected, `${path} with a dead session behind a cached verdict: ${res.status} ${html.slice(0, 200)}`);
+    seen.push(`${path} ${res.status}`);
+  }
+  return `warm ${warm.status}; after engine sign-out: ${seen.join(", ")}`;
+});
+
+let oldCookie;
 await scenario("sign out kills the session; reload redirects to /account", async () => {
   const p = pages.alice;
   await p.goto("/fixtures/status");
-  logMark = compose("logs", "--no-color", "ui").length;
   oldCookie = (await ctx.alice.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
   await Promise.all([p.waitForURL("**/account", { timeout: 20000 }), p.getByRole("button", { name: "Sign out" }).click()]);
   await p.goto("/fixtures/status");
@@ -240,9 +283,9 @@ await scenario("sign out kills the session; reload redirects to /account", async
 });
 await scenario("UI log has no 'Sign in required.' after sign-out", async () => {
   await sleep(2000);
-  const tail = compose("logs", "--no-color", "ui").slice(logMark);
-  must(!tail.includes("Sign in required."), `UI log: ${tail.split("\n").filter((l) => l.includes("Sign in required.")).join(" | ")}`);
-  return `${tail.length} chars of UI log after sign-out, no match`;
+  const tail = compose("logs", "--no-color", "--since", logSince, "ui");
+  must(!/Sign in required\.|SignInRequired/.test(tail), `UI log: ${tail.split("\n").filter((l) => /Sign in required\.|SignInRequired/.test(l)).join(" | ")}`);
+  return `${tail.length} chars of UI log since ${logSince}, no match`;
 });
 await browser.close();
 const failed = results.filter((r) => !r.ok);

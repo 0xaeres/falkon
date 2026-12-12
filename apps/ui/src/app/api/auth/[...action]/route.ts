@@ -7,9 +7,11 @@ export async function POST(request: Request, context: { params: Promise<{ action
   const action = (await context.params).action.join("/");
   if (!process.env.FALKON_BETA_PRODUCT || !["register", "sign-in/email", "sign-out"].includes(action))
     return new Response(null, { status: 404 });
-  // Signed-out cookies must not keep a cached "signed in" verdict; refetching other cookies is cheap.
-  if (action === "sign-out") verdicts.clear();
   try {
-    return await forward("/api/auth/" + action, { method: "POST", body: await body(request, z.record(z.string(), z.string())) });
+    const res = await forward("/api/auth/" + action, { method: "POST", body: await body(request, z.record(z.string(), z.string())) });
+    // Signed-out cookies must not keep a cached "signed in" verdict; refetching other cookies is cheap. Clear after the
+    // engine ends the session: a page request in flight meanwhile would otherwise re-cache "signed in".
+    if (action === "sign-out") verdicts.clear();
+    return res;
   } catch (e) { return apiError(e); }
 }

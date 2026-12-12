@@ -54,6 +54,26 @@ test("private beta registration, database sessions, API ownership and operator a
     assert.deepEqual(products.map(product => product.id), ["beta"]);
     for (const path of ["/connections", "/ui/products/other/status"]) assert.equal((await request(path, "GET", bob)).status, 404);
     assert.equal((await request(base, "POST", bob, {}, "https://other.example")).status, 403);
+    const noticed = async (cookie: string) => (await (await request("/ui/beta/session", "GET", cookie)).json() as { noticeAccepted: boolean }).noticeAccepted;
+    const blocked = async (cookie: string, path: string) => {
+      const res = await request(path, "POST", cookie, { text: "test" });
+      assert.equal(res.status, 403);
+      assert.deepEqual(await res.json(), { statusCode: 403, errorCode: "NOTICE_REQUIRED", message: "Accept the beta notice first." });
+    };
+    assert.equal(await noticed(alice), false);
+    await blocked(alice, base);
+    await blocked(alice, base + "/anything/messages");
+    assert.equal((await request("/ui/beta/notice", "POST", alice, { extra: 1 })).status, 400);
+    assert.equal((await request("/ui/beta/notice", "POST", alice, {}, "https://other.example")).status, 403);
+    assert.equal((await request("/ui/beta/notice", "POST", "", {})).status, 401);
+    assert.equal((await request("/ui/beta/notice", "POST", alice, {})).status, 200);
+    assert.equal((await request("/ui/beta/notice", "POST", alice, {})).status, 200);
+    assert.equal(await prisma.betaNoticeAck.count({ where: { user: { email: credentials("alice").email } } }), 1);
+    assert.equal(await noticed(alice), true);
+    assert.equal(await noticed(bob), false);
+    await blocked(bob, base);
+    assert.equal((await request("/ui/beta/notice", "POST", bob, {})).status, 200);
+    assert.equal(await noticed(bob), true);
     const created = await request(base, "POST", alice, {});
     assert.equal(created.status, 201);
     const id = (await created.json() as { id: string }).id;
@@ -79,6 +99,9 @@ test("private beta registration, database sessions, API ownership and operator a
     await reader.cancel();
     const operator = await prisma.user.findUniqueOrThrow({where:{email:credentials("alice").email}});
     Object.assign(env, { FALKON_BETA_OPERATOR_ID: operator.id });
+    await prisma.betaNoticeAck.deleteMany({ where: { userId: operator.id } });
+    assert.equal(await noticed(alice), true);
+    assert.equal((await request(base, "POST", alice, {})).status, 201);
     assert.equal((await request(base + "/" + legacy.id, "GET", alice)).status, 200);
     const operatorProducts = await (await request("/ui/products", "GET", alice)).json() as { id: string }[];
     assert.deepEqual(operatorProducts.map(product => product.id), ["beta", "other"]);

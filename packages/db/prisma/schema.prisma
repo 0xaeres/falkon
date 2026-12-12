@@ -350,6 +350,14 @@ model User {
   updatedAt     DateTime  @updatedAt
   accounts      Account[]
   sessions      Session[]
+  noticeAck     BetaNoticeAck?
+}
+
+model BetaNoticeAck {
+  userId  String   @id
+  version Int
+  ackedAt DateTime @default(now())
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model Account {

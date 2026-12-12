@@ -11,6 +11,7 @@ import { body, error } from "./request";
 import { sendWebResponse } from "./webAdapter";
 import { isProductName } from "./product";
 
+export const NOTICE_VERSION = 1;
 const denied = () => error(403, "REGISTRATION_DENIED", "Registration could not be completed.");
 const registration = z.object({ email: z.email().max(254), password: z.string().min(8).max(128) }).strict();
 const owners = new WeakMap<IncomingMessage, string>();
@@ -75,8 +76,15 @@ export function betaAccess(env: Record<string, string | undefined>, db = prisma)
       const session = await auth.api.getSession({ headers });
       if (!session) return sendJson(res, 401, { message: "Sign in required." });
       const operator = session.user.id === env.FALKON_BETA_OPERATOR_ID;
-      if (method === "GET" && path === "/ui/beta/session") return sendJson(res, 200, { product, operator });
+      const noticeAccepted = operator || ((await db.betaNoticeAck.findUnique({ where: { userId: session.user.id } }))?.version ?? 0) >= NOTICE_VERSION;
+      if (method === "GET" && path === "/ui/beta/session") return sendJson(res, 200, { product, operator, noticeAccepted });
       if (operator) { owners.set(req, "ui"); return next(); }
+      if (method === "POST" && path === "/ui/beta/notice") {
+        await body(req, z.object({}).strict());
+        const data = { version: NOTICE_VERSION, ackedAt: new Date() };
+        await db.betaNoticeAck.upsert({ where: { userId: session.user.id }, create: { userId: session.user.id, ...data }, update: data });
+        return sendJson(res, 200, { noticeAccepted: true });
+      }
       const base = "/ui/products/" + product;
       const suffix = path?.startsWith(base) ? path.slice(base.length) : undefined;
       const collection = suffix === "/threads";
@@ -87,6 +95,7 @@ export function betaAccess(env: Record<string, string | undefined>, db = prisma)
           || collection || thread || /^\/threads\/[a-zA-Z0-9-]+\/stream$/.test(suffix ?? "");
       } else if (method === "POST") {
         allowed = collection || /^\/threads\/[a-zA-Z0-9-]+\/(messages|stop)$/.test(suffix ?? "");
+        if (!noticeAccepted && (collection || suffix?.endsWith("/messages"))) throw error(403, "NOTICE_REQUIRED", "Accept the beta notice first.");
       } else if (method === "DELETE") {
         allowed = thread;
       }

@@ -17,6 +17,7 @@ import { ErrorState, LoadingMark, type Tone } from "../ui/primitives";
 import { useProductEvents, visibleStatusError } from "./use-product-events";
 import { ReconnectingNotice } from "./reconnecting-notice";
 import { ChatHistory } from "./shell/chat-history";
+import { BetaNoticeDialog } from "./shell/beta-notice-dialog";
 import { DeleteChatDialog } from "./shell/delete-chat-dialog";
 import {
   RailControl,
@@ -65,12 +66,14 @@ export function WorkspaceShell({
   initialProduct,
   beta = false,
   tester = false,
+  noticePending = false,
   children,
 }: {
   productId: string;
   initialProduct: Product;
   beta?: boolean;
   tester?: boolean;
+  noticePending?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -216,6 +219,7 @@ export function WorkspaceShell({
 
   return (
     <WorkspaceContext.Provider value={context}>
+      {noticePending && <BetaNoticeDialog />}
       <DeleteChatDialog
         open={deleteOpen}
         title={deleting?.title}

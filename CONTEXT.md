@@ -70,4 +70,4 @@ _Avoid_: Wiki, docs, generated summary
 
 ## Beta account
 
-A tester signs in with a beta account to use the operator-selected Product. The tester owns each chat thread they create. Anyone with the link can register with an email and password; there is no eligibility gate. The operator manages the Product.
+A tester signs in with a beta account to use the operator-selected Product. The tester owns each chat thread they create. Anyone with the link can register with an email and password; there is no eligibility gate. A tester must accept the beta capture notice before creating a chat or sending a message; the acceptance is stored per account and the API refuses chats and messages until then. The operator manages the Product.

@@ -41,6 +41,7 @@ export async function proxy(request: NextRequest) {
   // Overwrites any client-sent value, so the workspace layout can trust it and skip a second engine call.
   const headers = new Headers(request.headers);
   headers.set("x-falkon-beta-operator", data.operator ? "1" : "0");
+  headers.set("x-falkon-beta-notice", data.noticeAccepted ? "1" : "0");
   return NextResponse.next({ request: { headers } });
 }
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };
