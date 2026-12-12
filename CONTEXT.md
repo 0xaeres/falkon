@@ -70,4 +70,4 @@ _Avoid_: Wiki, docs, generated summary
 
 ## Beta account
 
-A tester signs in with a beta account to use the operator-selected Product. The tester owns each chat thread they create. The operator issues an expiring registration code for one account and manages the Product.
+A tester signs in with a beta account to use the operator-selected Product. The tester owns each chat thread they create. Anyone with the link can register with an email and password; there is no eligibility gate. The operator manages the Product.

@@ -4,7 +4,6 @@ import { randomUUID } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import { prisma } from "@falkon/db";
 import { createAdminApp } from "./admin";
-import { issueCode } from "./beta";
 import { fakeEngineDb } from "./fakeEngineDb";
 import { ThreadService } from "./threads";
 import { UiProductService } from "./ui";
@@ -29,10 +28,9 @@ test("private beta registration, database sessions, API ownership and operator a
   const request = (path: string, method = "GET", cookie = "", value?: unknown, origin = env.BETTER_AUTH_URL) => fetch(url + path, {
     method, signal: AbortSignal.timeout(15000), headers: { origin, cookie, "content-type": "application/json" }, ...(value === undefined ? {} : { body: JSON.stringify(value) }),
   });
-  const invite = () => issueCode(prisma, new Date(Date.now() + 60000));
   const prefix = randomUUID();
   const credentials = (name: string) => ({ email: name + prefix + "@example.test", password: "fixture-password" });
-  const signup = (code: string, name: string) => request("/api/auth/register", "POST", "", { code, ...credentials(name) });
+  const signup = (name: string) => request("/api/auth/register", "POST", "", credentials(name));
   const signin = async (name: string) => {
     const res = await request("/api/auth/sign-in/email", "POST", "", credentials(name));
     assert.equal(res.status, 200);
@@ -40,18 +38,15 @@ test("private beta registration, database sessions, API ownership and operator a
     assert.ok(cookie); return cookie;
   };
   try {
-    const code = await invite();
-    assert.equal((await signup("A".repeat(43), "unknown-code")).status, 403);
     assert.equal((await request("/api/auth/sign-up/email", "POST", "", credentials("uninvited"))).status, 401);
-    assert.equal((await request("/api/auth/register", "POST", "", { code, ...credentials("alice") }, "https://other.example")).status, 403);
-    assert.equal((await signup(await issueCode(prisma, new Date(0)), "expired")).status, 403);
-    const race = await Promise.all([signup(code, "one"), signup(code, "two")]);
-    assert.deepEqual(race.map(r => r.status).sort(), [201, 403]);
-    assert.equal((await signup(code, "replay")).status, 403);
-    assert.equal((await signup(await invite(), "alice")).status, 201);
-    const spare = await invite();
-    assert.equal((await signup(spare, "alice")).status, 403);
-    assert.equal((await signup(spare, "bob")).status, 201);
+    assert.equal((await request("/api/auth/register", "POST", "", credentials("alice"), "https://other.example")).status, 403);
+    assert.equal((await request("/api/auth/register", "POST", "", { ...credentials("short"), password: "short" })).status, 400);
+    assert.equal((await request("/api/auth/register", "POST", "", { ...credentials("long"), password: "x".repeat(129) })).status, 400);
+    assert.equal((await signup("alice")).status, 201);
+    const duplicate = await signup("alice");
+    assert.equal(duplicate.status, 403);
+    assert.equal((await duplicate.json() as { errorCode: string }).errorCode, "REGISTRATION_DENIED");
+    assert.equal((await signup("bob")).status, 201);
     const alice = await signin("alice"), bob = await signin("bob");
     const base = "/ui/products/beta/threads";
     for (const cookie of ["", alice + "x"]) assert.equal((await request(base, "GET", cookie)).status, 401);
@@ -94,14 +89,18 @@ test("private beta registration, database sessions, API ownership and operator a
     assert.equal((await request(base, "GET", bob)).status, 401);
     await prisma.session.updateMany({where:{userId:operator.id},data:{expiresAt:new Date(0)}});
     assert.equal((await request(base, "GET", alice)).status, 401);
-    await issueCode(prisma, new Date(Date.now() + 60000));
-    assert.equal(await prisma.registrationCode.count({ where: { expiresAt: { lt: new Date() } } }), 0);
+    assert.equal((await signup("sweeper")).status, 201);
     assert.equal(await prisma.session.count({ where: { expiresAt: { lt: new Date() } } }), 0);
     const bad = (ip: string) => fetch(url + "/api/auth/sign-in/email", { method: "POST", headers: { origin: env.BETTER_AUTH_URL, "content-type": "application/json", "x-forwarded-for": ip },
       body: JSON.stringify({ email: "nobody" + prefix + "@example.test", password: "wrong-password" }) }).then(r => r.status);
     for (let i = 0; i < 10; i++) assert.equal(await bad("203.0.113.9"), 401);
     assert.equal(await bad("203.0.113.9"), 429);
     assert.equal(await bad("203.0.113.10"), 401);
+    const reg = (ip: string) => fetch(url + "/api/auth/register", { method: "POST", headers: { origin: env.BETTER_AUTH_URL, "content-type": "application/json", "x-forwarded-for": ip },
+      body: JSON.stringify({ email: "rl" + randomUUID() + prefix + "@example.test", password: "fixture-password" }) }).then(r => r.status);
+    for (let i = 0; i < 10; i++) assert.equal(await reg("203.0.113.30"), 201);
+    assert.equal(await reg("203.0.113.30"), 429);
+    assert.equal(await reg("203.0.113.31"), 201);
   } finally {
     await app.close();
     await prisma.user.deleteMany({where:{email:{endsWith:prefix + "@example.test"}}});

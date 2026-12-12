@@ -1,5 +1,5 @@
 import { HttpException } from "@nestjs/common";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { prisma, type PrismaClient } from "@falkon/db";
 import { betterAuth } from "better-auth";
@@ -11,42 +11,25 @@ import { body, error } from "./request";
 import { sendWebResponse } from "./webAdapter";
 import { isProductName } from "./product";
 
-const digest = (code: string) => createHash("sha256").update(code).digest("hex");
 const denied = () => error(403, "REGISTRATION_DENIED", "Registration could not be completed.");
-const registration = z.object({ code: z.string().length(43), email: z.email().max(254), password: z.string().min(8).max(128) }).strict();
+const registration = z.object({ email: z.email().max(254), password: z.string().min(8).max(128) }).strict();
 const owners = new WeakMap<IncomingMessage, string>();
 const products = new WeakMap<IncomingMessage, string>();
 export const testerProduct = (req: IncomingMessage) => products.get(req);
 export const markOperator = (req: IncomingMessage) => owners.set(req, "ui");
 export const threadOwner = (req: IncomingMessage) => owners.get(req);
 
-const sweep = (db: PrismaClient) => Promise.all([
-  db.registrationCode.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
-  db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } }),
-]);
-
-export async function issueCode(db: PrismaClient, expiresAt: Date) {
-  await sweep(db);
-  const code = randomBytes(32).toString("base64url");
-  await db.registrationCode.create({ data: { digest: digest(code), expiresAt } });
-  return code;
-}
+const sweep = (db: PrismaClient) => db.session.deleteMany({ where: { expiresAt: { lt: new Date() } } });
 
 export async function register(db: PrismaClient, input: z.infer<typeof registration>) {
-  const { code, email, password } = registration.parse(input);
-  const key = digest(code);
-  // Reject random guesses before spending CPU on a password hash.
-  if (!await db.registrationCode.count({ where: { digest: key, expiresAt: { gt: new Date() } } })) throw denied();
+  const { email, password } = registration.parse(input);
+  await sweep(db);
   const hash = await hashPassword(password);
   const id = randomUUID();
   try {
-    await db.$transaction(async tx => {
-      const { count } = await tx.registrationCode.deleteMany({ where: { digest: key, expiresAt: { gt: new Date() } } });
-      if (!count) throw denied();
-      await tx.user.create({ data: { id, name: email, email: email.toLowerCase(), accounts: {
-        create: { id: randomUUID(), accountId: id, providerId: "credential", password: hash },
-      } } });
-    });
+    await db.user.create({ data: { id, name: email, email: email.toLowerCase(), accounts: {
+      create: { id: randomUUID(), accountId: id, providerId: "credential", password: hash },
+    } } });
   } catch (e) {
     if ((e as { code?: string }).code === "P2002") throw denied();
     throw e;

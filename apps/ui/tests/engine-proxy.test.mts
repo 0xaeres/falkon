@@ -472,7 +472,7 @@ const productBody = {
 };
 
 test("server pages read Products from the engine: list, one, and not found as null", async () => {
-  const { engineProduct, engineProducts } =
+  const { engineProduct, engineProducts, SignInRequired } =
     await import("../src/lib/api/engine");
   process.env.ENGINE_URL = `http://127.0.0.1:${(engine.address() as AddressInfo).port}`;
   reply = { status: 200, body: [productBody] };
@@ -482,6 +482,9 @@ test("server pages read Products from the engine: list, one, and not found as nu
   assert.equal(seen.at(-1)?.url, "/ui/products/fixtures");
   reply = { status: 404, body: { message: "Product not found." } };
   assert.equal(await engineProduct("nope"), null);
+  reply = { status: 401, body: { message: "Sign in required." } };
+  await assert.rejects(engineProduct("fixtures"), SignInRequired);
+  await assert.rejects(engineProducts(), SignInRequired);
 });
 
 test("without ENGINE_ADMIN_TOKEN the bearer is read from the admin.token file per request, so a rotation needs no restart", async () => {

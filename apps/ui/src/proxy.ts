@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
-type Verdict = { status: number; product?: string; operator?: boolean };
-const verdicts = new Map<string, { at: number; verdict: Verdict }>();
+import { verdicts, type Verdict } from "@/lib/sessionVerdicts";
 const TTL_MS = 15_000, MAX_ENTRIES = 500;
 
 async function sessionVerdict(cookie: string): Promise<Verdict> {

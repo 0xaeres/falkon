@@ -9,7 +9,6 @@ const { BETA_PROJECT, BETA_COMPOSE_FILE, BETA_TEMP, BETA_ADMIN_TOKEN, BETA_UI: u
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const compose = (...args) => execFileSync("docker", ["compose", "-p", BETA_PROJECT, "-f", BETA_COMPOSE_FILE, ...args], { encoding: "utf8" });
 const adminFetch = (path, init = {}) => fetch(admin + path, { ...init, headers: { authorization: `Bearer ${BETA_ADMIN_TOKEN}`, "content-type": "application/json", ...init.headers } });
-const invite = () => compose("exec", "-T", "api", "node", "apps/api/dist/betaAccount.js", "invite").trim().split("\n").pop().trim();
 const play = (text) => fetch(`${control}/play`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify([{ text: `<!--answer-->\n${text}` }]) }).then((r) => { if (!r.ok) throw new Error(`control ${r.status}`); });
 const results = [];
 async function scenario(name, fn) {
@@ -40,12 +39,11 @@ const creds = { alice: ["alice@beta.test", "alice-password-1"], bob: ["bob@beta.
 const threadIds = {};
 
 async function formMessage(page) { return (await page.getByRole("status").first().innerText()).trim(); }
-async function register(page, who, code) {
+async function register(page, who) {
   await page.goto("/account");
-  await page.getByRole("button", { name: "Register with a code" }).click();
+  await page.getByRole("button", { name: "Create account" }).click();
   await page.getByLabel("Email").fill(creds[who]?.[0] ?? who);
   await page.getByLabel("Password").fill(creds[who]?.[1] ?? "some-password-1");
-  await page.getByLabel("Registration code").fill(code);
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForFunction(() => document.querySelector('[role="status"]')?.textContent?.trim());
   return formMessage(page);
@@ -67,24 +65,19 @@ await scenario("signed-out visit redirects to /account", async () => {
   return `page -> ${pages.alice.url()}; GET /api/products/fixtures/threads ${api.status()}; GET /api/connections ${conn.status()}`;
 });
 
-const codes = { alice: invite(), bob: invite(), op: invite(), extra: invite() };
-await scenario("bad registration code fails", async () => {
-  const msg = await register(pages.alice, "alice", "not-a-real-code");
-  must(msg === "Registration failed. Check your code and account details.", `message: ${msg}`);
-  return msg;
-});
-await scenario("register alice, bob, operator with distinct codes", async () => {
+const denied = "Registration failed. Check your account details.";
+await scenario("register operator first, then alice, bob (no code)", async () => {
   const out = [];
-  for (const who of ["alice", "bob", "op"]) {
-    const msg = await register(pages[who], who, codes[who]);
+  for (const who of ["op", "alice", "bob"]) {
+    const msg = await register(pages[who], who);
     must(msg === "Account created. Sign in to continue.", `${who}: ${msg}`);
     out.push(`${who}: ${msg}`);
   }
   return out.join("; ");
 });
-await scenario("reused code fails", async () => {
-  const msg = await register(pages.alice, "carol@beta.test", codes.alice);
-  must(msg === "Registration failed. Check your code and account details.", `message: ${msg}`);
+await scenario("duplicate email is denied with the generic message", async () => {
+  const msg = await register(pages.alice, "alice");
+  must(msg === denied, `message: ${msg}`);
   return msg;
 });
 
@@ -227,10 +220,11 @@ await scenario("operator: legacy chats and Product management", async () => {
   return out.join("; ");
 });
 
-let oldCookie;
+let oldCookie, logMark = 0;
 await scenario("sign out kills the session; reload redirects to /account", async () => {
   const p = pages.alice;
   await p.goto("/fixtures/status");
+  logMark = compose("logs", "--no-color", "ui").length;
   oldCookie = (await ctx.alice.cookies()).map((c) => `${c.name}=${c.value}`).join("; ");
   await Promise.all([p.waitForURL("**/account", { timeout: 20000 }), p.getByRole("button", { name: "Sign out" }).click()]);
   await p.goto("/fixtures/status");
@@ -241,15 +235,21 @@ await scenario("sign out kills the session; reload redirects to /account", async
   const replay = await fetch(`${ui}/api/products/fixtures/threads`, { headers: { cookie: oldCookie } });
   const replayPage = await fetch(`${ui}/fixtures/status`, { headers: { cookie: oldCookie }, redirect: "manual" });
   must(!replay.ok, `old cookie replay threads API ${replay.status}`);
+  must(replayPage.status === 307 && new URL(replayPage.headers.get("location"), ui).pathname === "/account", `old cookie replay page ${replayPage.status} ${replayPage.headers.get("location")}`);
   return `reload -> ${p.url()}; API ${api.status()}; old-cookie replay: threads API ${replay.status}, status page ${replayPage.status} (immediately after sign-out)`;
 });
-await scenario("dead cookie replayed after verdict-cache TTL is rejected on page and API", async () => {
-  await sleep(16000);
-  const page = await fetch(`${ui}/fixtures/status`, { headers: { cookie: oldCookie }, redirect: "manual" });
-  const api = await fetch(`${ui}/api/products/fixtures/threads`, { headers: { cookie: oldCookie } });
-  must(page.status === 307 && new URL(page.headers.get("location"), ui).pathname === "/account", `page ${page.status} ${page.headers.get("location")}`);
-  must(!api.ok, `API ${api.status}`);
-  return `page ${page.status} -> ${page.headers.get("location")}; API ${api.status}`;
+await scenario("UI log has no 'Sign in required.' after sign-out", async () => {
+  await sleep(2000);
+  const tail = compose("logs", "--no-color", "ui").slice(logMark);
+  must(!tail.includes("Sign in required."), `UI log: ${tail.split("\n").filter((l) => l.includes("Sign in required.")).join(" | ")}`);
+  return `${tail.length} chars of UI log after sign-out, no match`;
+});
+await scenario("register rate limit returns 429 for one IP", async () => {
+  const codes = [];
+  for (let i = 0; i < 15 && codes.at(-1) !== 429; i += 1)
+    codes.push((await fetch(`${ui}/api/auth/register`, { method: "POST", headers: { origin: ui, "content-type": "application/json" }, body: JSON.stringify({ email: `rl${i}@beta.test`, password: "rate-limit-pw-1" }) })).status);
+  must(codes.at(-1) === 429, `statuses ${codes}`);
+  return `statuses ${codes}`;
 });
 
 await browser.close();

@@ -13,7 +13,7 @@ export default function Account() {
       const res = await fetch("/api/auth/" + (register ? "register" : "sign-in/email"), {
         method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(fields),
       });
-      if (!res.ok) { setMessage(register ? "Registration failed. Check your code and account details." : "Sign-in failed. Check your email and password."); return; }
+      if (!res.ok) { setMessage(register ? "Registration failed. Check your account details." : "Sign-in failed. Check your email and password."); return; }
       if (register) { setRegister(false); setMessage("Account created. Sign in to continue."); }
       else window.location.assign("/");
     } catch { setMessage("Account service unavailable. Try again."); }
@@ -23,8 +23,7 @@ export default function Account() {
     <form onSubmit={submit} className="my-5 grid gap-3">
       <label>Email<input className="block w-full border p-2" required name="email" type="email" autoComplete="email" /></label>
       <label>Password<input className="block w-full border p-2" required minLength={8} maxLength={128} name="password" type="password" autoComplete={register ? "new-password" : "current-password"} /></label>
-      {register && <label>Registration code<input className="block w-full border p-2" name="code" required /></label>}
       <button disabled={busy} className="border p-2">{register ? "Create account" : "Sign in"}</button>
-    </form><p role="status">{message}</p><button onClick={() => { setRegister(!register); setMessage(""); }}>{register ? "Use an existing account" : "Register with a code"}</button>
+    </form><p role="status">{message}</p><button onClick={() => { setRegister(!register); setMessage(""); }}>{register ? "Use an existing account" : "Create account"}</button>
   </main>;
 }

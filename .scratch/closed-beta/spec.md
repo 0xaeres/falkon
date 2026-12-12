@@ -8,8 +8,8 @@ Gate 1 approved on 2026-12-11. Base candidate is local `main` at `c1c17c5`. Use 
 2. **Trace data.** Automatically capture and retain internal beta chat inputs and outputs in the internal Langfuse project for eval review. Capture runs server-side as part of every beta turn. Use a pseudonymous account ID, a thread ID and a trace ID for correlation. Keep general OTLP exports metadata-only. Strip credentials, auth headers, cookies and detected secrets before export. Keep existing curated datasets fixed for regression. Promote reviewed and redacted beta cases into a separate dataset.
 3. **Release scope.** Treat the user-facing proxy or ingress as part of launch verification. Use the current main feature set while SCIP passes its own gates.
 
-4. **Enrollment.** The operator hands approved testers expiring single-use registration codes. Testers still create their own email and password. An email address alone does not establish eligibility. Registration consumes the code and creates the account atomically.
-5. **Trace retention.** Show the capture notice before the first chat. Restrict content access to the beta evaluation reviewers and expire captured inputs and outputs after 30 days. Verify the expiry mechanism on the internal Langfuse project before enabling capture for testers. Separately reviewed and redacted cases may enter the beta dataset.
+4. **Enrollment.** Registration is open by owner decision on 2026-12-12: anyone with the link registers with an email and password, with no code. Account creation stays atomic and a duplicate email gets a generic denial. Abuse control is the per-IP rate limit, and the operator can remove accounts by SQL.
+5. **Trace retention.** Show the capture notice before the first chat; open registration makes this mandatory, so the notice must show before the first chat of every new account. Restrict content access to the beta evaluation reviewers and expire captured inputs and outputs after 30 days. Verify the expiry mechanism on the internal Langfuse project before enabling capture for testers. Separately reviewed and redacted cases may enter the beta dataset.
 6. **Eval model and spend.** Prefer the recorded Sonnet reference if the baseline slice verifies the exact model is still available and the reference covers all 80 questions cleanly. Otherwise bring a same-model reference and cost proposal back for approval. Baseline work can inspect stored runs and run preflight. A paid pilot or full run needs a separate approved cap.
 
 ## Slices
@@ -54,7 +54,7 @@ Gate 1 approved on 2026-12-11. Base candidate is local `main` at `c1c17c5`. Use 
 
 The baseline can run first. Private accounts and delta sync require the baseline. Stream recovery requires private accounts. Observability requires private accounts, stream recovery and delta sync. Release verification requires all five. Every slice names its code or report scope and an observable outcome. The staging browser, incident drill and paid O3 run remain dependent on their stated prerequisites.
 
-The user approved the plan, including the ADR exception for beta accounts, single-use registration codes and 30-day chat retention. Begin with the baseline slice. Ask before any paid evaluation.
+The user approved the plan, including the ADR exception for beta accounts, open registration (amended 2026-12-12 from single-use codes) and 30-day chat retention. Begin with the baseline slice. Ask before any paid evaluation.
 
 ## Baseline results
 

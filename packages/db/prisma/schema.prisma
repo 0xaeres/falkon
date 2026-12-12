@@ -396,8 +396,3 @@ model Verification {
 
   @@index([identifier])
 }
-
-model RegistrationCode {
-  digest    String   @id
-  expiresAt DateTime
-}

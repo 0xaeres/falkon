@@ -115,6 +115,9 @@ export async function forward(
   );
 }
 
+/** A 401 from the engine: callers redirect to /account instead of rendering an error. */
+export class SignInRequired extends Error {}
+
 /** Server-rendered pages read Products straight from the engine. Null = not found. */
 const failure = async (res: Response, fallback: string) =>
   new Error(
@@ -123,12 +126,14 @@ const failure = async (res: Response, fallback: string) =>
   );
 export async function engineProducts(): Promise<Product[]> {
   const res = await forward("/ui/products");
+  if (res.status === 401) throw new SignInRequired();
   if (!res.ok) throw await failure(res, "engine products unavailable");
   return productSchema.array().parse(await res.json());
 }
 export async function engineProduct(id: string): Promise<Product | null> {
   const res = await forward(`/ui/products/${encodeURIComponent(id)}`);
   if (res.status === 404) return null;
+  if (res.status === 401) throw new SignInRequired();
   if (!res.ok) throw await failure(res, "engine product unavailable");
   return productSchema.parse(await res.json());
 }
