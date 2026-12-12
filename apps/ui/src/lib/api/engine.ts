@@ -54,7 +54,7 @@ export async function forward(
     if (process.env.FALKON_BETA_PRODUCT !== undefined) {
       headers.set("x-falkon-beta-product", process.env.FALKON_BETA_PRODUCT);
       const incoming = await requestHeaders();
-      for (const name of ["cookie", "origin", "sec-fetch-site", "x-forwarded-for"]) {
+      for (const name of ["cookie", "origin", "sec-fetch-site"]) {
         const value = incoming.get(name);
         if (value) headers.set(name, value);
       }

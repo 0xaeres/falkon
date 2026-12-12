@@ -244,14 +244,6 @@ await scenario("UI log has no 'Sign in required.' after sign-out", async () => {
   must(!tail.includes("Sign in required."), `UI log: ${tail.split("\n").filter((l) => l.includes("Sign in required.")).join(" | ")}`);
   return `${tail.length} chars of UI log after sign-out, no match`;
 });
-await scenario("register rate limit returns 429 for one IP", async () => {
-  const codes = [];
-  for (let i = 0; i < 15 && codes.at(-1) !== 429; i += 1)
-    codes.push((await fetch(`${ui}/api/auth/register`, { method: "POST", headers: { origin: ui, "content-type": "application/json" }, body: JSON.stringify({ email: `rl${i}@beta.test`, password: "rate-limit-pw-1" }) })).status);
-  must(codes.at(-1) === 429, `statuses ${codes}`);
-  return `statuses ${codes}`;
-});
-
 await browser.close();
 const failed = results.filter((r) => !r.ok);
 console.log(`\nSUMMARY ${results.length - failed.length} passed, ${failed.length} failed`);

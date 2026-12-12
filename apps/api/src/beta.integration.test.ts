@@ -91,16 +91,6 @@ test("private beta registration, database sessions, API ownership and operator a
     assert.equal((await request(base, "GET", alice)).status, 401);
     assert.equal((await signup("sweeper")).status, 201);
     assert.equal(await prisma.session.count({ where: { expiresAt: { lt: new Date() } } }), 0);
-    const bad = (ip: string) => fetch(url + "/api/auth/sign-in/email", { method: "POST", headers: { origin: env.BETTER_AUTH_URL, "content-type": "application/json", "x-forwarded-for": ip },
-      body: JSON.stringify({ email: "nobody" + prefix + "@example.test", password: "wrong-password" }) }).then(r => r.status);
-    for (let i = 0; i < 10; i++) assert.equal(await bad("203.0.113.9"), 401);
-    assert.equal(await bad("203.0.113.9"), 429);
-    assert.equal(await bad("203.0.113.10"), 401);
-    const reg = (ip: string) => fetch(url + "/api/auth/register", { method: "POST", headers: { origin: env.BETTER_AUTH_URL, "content-type": "application/json", "x-forwarded-for": ip },
-      body: JSON.stringify({ email: "rl" + randomUUID() + prefix + "@example.test", password: "fixture-password" }) }).then(r => r.status);
-    for (let i = 0; i < 10; i++) assert.equal(await reg("203.0.113.30"), 201);
-    assert.equal(await reg("203.0.113.30"), 429);
-    assert.equal(await reg("203.0.113.31"), 201);
   } finally {
     await app.close();
     await prisma.user.deleteMany({where:{email:{endsWith:prefix + "@example.test"}}});

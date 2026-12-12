@@ -47,21 +47,8 @@ export function betaAccess(env: Record<string, string | undefined>, db = prisma)
       || env.BETTER_AUTH_URL.replace(/\/$/, "") !== origin)
     throw Error("BETTER_AUTH_URL must be an HTTPS origin (HTTP is supported on loopback).");
   void sweep(db).catch(() => undefined);
-  // Limit: 10 requests per 60s per client IP and path on register and sign-in; Better Auth's own limiter sees no client IP, so this one runs first.
-  const hits = new Map<string, { count: number; reset: number }>();
-  const limited = (req: IncomingMessage, path: string) => {
-    const now = Date.now();
-    for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
-    // Only the UI proxy reaches this port, and it appends the real client to x-forwarded-for.
-    const forwarded = String(req.headers["x-forwarded-for"] ?? "").split(",").pop()?.trim();
-    const key = (forwarded || req.socket.remoteAddress) + path;
-    const hit = hits.get(key) ?? { count: 0, reset: now + 60_000 };
-    hit.count++;
-    hits.set(key, hit);
-    return hit.count > 10;
-  };
   const auth = betterAuth({ baseURL: origin, secret: env.BETTER_AUTH_SECRET, database: prismaAdapter(db, { provider: "postgresql" }),
-    emailAndPassword: { enabled: true, disableSignUp: true }, trustedOrigins: [origin],
+    emailAndPassword: { enabled: true, disableSignUp: true }, rateLimit: { enabled: false }, trustedOrigins: [origin],
     session: { disableSessionRefresh: true }, advanced: { disableCSRFCheck: false },
   });
   return async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
@@ -77,8 +64,6 @@ export function betaAccess(env: Record<string, string | undefined>, db = prisma)
       }
       if (method !== "GET" && headers.get("origin") !== origin)
         return sendJson(res, 403, { message: "Origin denied." });
-      if (method === "POST" && (path === "/api/auth/register" || path === "/api/auth/sign-in/email") && limited(req, path))
-        return sendJson(res, 429, { message: "Too many attempts. Try again later." });
       if (path === "/api/auth/register" && method === "POST") {
         await register(db, await body(req, registration));
         return sendJson(res, 201, { registered: true });
