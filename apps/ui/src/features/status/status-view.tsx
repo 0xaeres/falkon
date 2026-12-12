@@ -31,7 +31,7 @@ import { api } from "@/lib/api/client";
 import { generationAge } from "@/lib/format";
 import { usageLine } from "./agent-tools";
 import { useMinute } from "./use-minute";
-import { syncedSince, syncNotice } from "./sync-notice";
+import { startPolling, startSync, stepSync, type PendingSync } from "./sync-notice";
 import { repoState } from "./repo-state";
 import { RepositoryTable } from "./components/repository-table";
 import { StatusFacts } from "./components/status-facts";
@@ -71,14 +71,17 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   const status = live ?? initialStatus;
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
-  const [since, setSince] = useState<number | null>(null); // set by "Sync now", cleared once its notice shows
+  const [pending, setPending] = useState<PendingSync | null>(null); // set by "Sync now", cleared once its notice shows
   const [notice, setNotice] = useState("");
-  const message = syncNotice(status, since);
   useEffect(() => {
-    if (!message) return;
-    setNotice(message);
-    setSince(null);
-  }, [message]);
+    if (!pending) return;
+    const step = stepSync(pending, status);
+    if (step.message) setNotice(step.message);
+    if (step.pending !== pending) setPending(step.pending);
+  }, [pending, status]);
+  const waiting = pending !== null;
+  // the last change signal can be lost while the stream stays up: look again, a bounded number of times
+  useEffect(() => (waiting ? startPolling(() => void refresh()) : undefined), [waiting, refresh]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 8000);
@@ -110,12 +113,12 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
     setBusy(true);
     setActionError("");
     setNotice("");
-    setSince(syncedSince(status));
+    setPending(startSync(status));
     try {
       await api.sync(product.id, { action: "retry" });
       await refresh();
     } catch (error) {
-      setSince(null);
+      setPending(null);
       setActionError(
         error instanceof Error
           ? error.message

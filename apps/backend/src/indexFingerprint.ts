@@ -21,5 +21,6 @@ export function indexFingerprint(i: FingerprintInputs): string {
     .digest("hex");
 }
 
-/** Skip zoekt only when nothing changed and complete shards are on disk. A job nulls the stored fingerprint when it starts, so an interrupted or failed run never matches. */
-export const shouldSkipIndex = (a: { stored: string | null; current: string; hasShards: boolean }) => a.stored !== null && a.stored === a.current && a.hasShards;
+/** Skip zoekt only when nothing changed and the complete shard set on disk is the size the last successful index wrote. A job nulls both stored values when it starts, so an interrupted or failed run never matches. */
+export const shouldSkipIndex = (a: { stored: string | null; current: string; shardCount: number; storedShardCount: number | null }) =>
+  a.stored !== null && a.stored === a.current && a.shardCount > 0 && a.shardCount === a.storedShardCount;

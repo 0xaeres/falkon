@@ -9,7 +9,7 @@ import { credentialsFor } from "./credentials";
 import { cloneOrFetch, git, localDefaultBranch, repoStats, sortedRefs, upsertGitConfig } from "./git";
 import { loadContextResolver } from "./productResolve";
 import { claimIndexRequests, claimSyncRequests, deleteKnowledge, noticeIgnoredContexts, removeOrphans, resolveProducts, syncConnection, syncConnectionRows } from "./sync";
-import { hasShards, indexRepo, removeShards, writeZoektGitConfig } from "./zoekt";
+import { shardCount, indexRepo, removeShards, writeZoektGitConfig } from "./zoekt";
 import { oncePlusFollowUp } from "./oncePlusFollowUp";
 import { indexFingerprint, shouldSkipIndex } from "./indexFingerprint";
 import { kbModelReady, kbSelected, runKnowledgeScan } from "./kb/scan";
@@ -132,7 +132,8 @@ async function indexJob(repoId: number) {
   if (!repo) return;
   // The stored fingerprint is read above and nulled now: a crash or failed index then forces a reindex next time.
   const storedFingerprint = repo.indexFingerprint;
-  await prisma.repo.update({ where: { id: repo.id }, data: { status: "SYNCING", error: null, indexFingerprint: null } });
+  const storedShardCount = repo.indexShardCount;
+  await prisma.repo.update({ where: { id: repo.id }, data: { status: "SYNCING", error: null, indexFingerprint: null, indexShardCount: null } });
   const signal = AbortSignal.timeout(settings.repoIndexTimeoutMs);
   try {
     if (repo.kind === RepoKind.KNOWLEDGE) {
@@ -164,7 +165,7 @@ async function indexJob(repoId: number) {
       settings: { maxFileSize: settings.maxFileSize, maxTrigramCount: settings.maxTrigramCount, alwaysIndex: process.env.ALWAYS_INDEX_FILE_PATTERNS ?? "" },
       repo,
     });
-    const unchanged = shouldSkipIndex({ stored: storedFingerprint, current: fingerprint, hasShards: hasShards(repo.id) });
+    const unchanged = shouldSkipIndex({ stored: storedFingerprint, current: fingerprint, shardCount: shardCount(repo.id), storedShardCount });
     if (!unchanged) await indexRepo(repo.id, repo.name, dir, revisions, signal, settings);
     // The repo may have been dropped from config while we were indexing. Its row is gone, so
     // cleanup will never find the shards we just wrote; do it here.
@@ -185,6 +186,7 @@ async function indexJob(repoId: number) {
         pushedAt: stats.pushedAt,
         lastIndexedAt: new Date(),
         indexFingerprint: fingerprint,
+        indexShardCount: shardCount(repo.id),
         lastSyncOutcome: unchanged ? "unchanged" : "updated",
         lastSyncAt: new Date(),
         // list_branches reports which branches search can see.

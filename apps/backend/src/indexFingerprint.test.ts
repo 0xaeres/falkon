@@ -39,10 +39,13 @@ test("fingerprint: missing ref differs from a ref literally named missing", () =
   assert.notEqual(fp({ revisions: { "refs/heads/main": null } }), fp({ revisions: { "refs/heads/main": "missing" } }));
 });
 
-const ok = { stored: fp(), current: fp(), hasShards: true };
+const ok = { stored: fp(), current: fp(), shardCount: 3, storedShardCount: 3 };
 test("skip: unchanged + INDEXED + shards", () => assert.equal(shouldSkipIndex(ok), true));
 test("skip: new commit indexes", () => assert.equal(shouldSkipIndex({ ...ok, current: fp({ revisions: { ...base.revisions, "refs/heads/main": "zzz" } }) }), false));
-test("skip: missing shard indexes", () => assert.equal(shouldSkipIndex({ ...ok, hasShards: false }), false));
+test("skip: missing shard indexes", () => assert.equal(shouldSkipIndex({ ...ok, shardCount: 0 }), false));
+test("skip: trailing shard deleted (fewer than stored) indexes", () => assert.equal(shouldSkipIndex({ ...ok, shardCount: 2 }), false));
+test("skip: null stored shard count indexes", () => assert.equal(shouldSkipIndex({ ...ok, storedShardCount: null }), false));
+test("skip: equal stored and on-disk shard count skips", () => assert.equal(shouldSkipIndex({ ...ok, shardCount: 1, storedShardCount: 1 }), true));
 test("skip: null stored fingerprint indexes", () => assert.equal(shouldSkipIndex({ ...ok, stored: null }), false));
 test("skip: changed config indexes", () => assert.equal(shouldSkipIndex({ ...ok, current: fp({ settings: { ...base.settings, maxFileSize: 1 } }) }), false));
 
