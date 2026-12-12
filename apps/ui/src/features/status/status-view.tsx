@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -81,7 +81,10 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   }, [pending, status]);
   const waiting = pending !== null;
   // the last change signal can be lost while the stream stays up: look again, a bounded number of times
-  useEffect(() => (waiting ? startPolling(() => void refresh()) : undefined), [waiting, refresh]);
+  // refresh is recreated every render: held in a ref so the effect, and its tick count, restart only when a sync starts or ends
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => (waiting ? startPolling(() => void refreshRef.current()) : undefined), [waiting]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => setNotice(""), 8000);
