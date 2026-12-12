@@ -134,6 +134,7 @@ model Repo {
   pushedAt              DateTime?
   lastIndexedAt         DateTime?
   indexFingerprint      String? // hash of the inputs the shards were built from; equal after a fetch means no reindex
+  indexShardCount       Int? // shards the last successful index wrote; fewer on disk means reindex
   lastSyncOutcome       String? // "unchanged" | "updated": how the last finished index job ended
   lastSyncAt            DateTime? // when that job finished
   createdAt             DateTime           @default(now())
