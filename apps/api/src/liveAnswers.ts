@@ -2,8 +2,20 @@
 // reading, a client that lost its connection reads it again from the first chunk, and only an explicit Stop ends it early.
 // In memory: the turn runs in this process, so a buffer here lives exactly as long as the turn can.
 
+export type LiveLimits = {
+  /** Bytes one turn may buffer; past it the turn is stopped (a safety net: a real answer is far smaller). */
+  maxBytes: number;
+  /** Readers one turn serves at once; one more is refused with 429. */
+  maxReaders: number;
+  /** How long one reader may stay open; it is closed after that and the client resumes or reloads. */
+  readerMs: number;
+};
+const DEFAULT_LIMITS: LiveLimits = { maxBytes: 8 << 20, maxReaders: 8, readerMs: 30 * 60_000 };
+
 type Live = {
   chunks: Uint8Array[];
+  bytes: number;
+  readers: number;
   done: boolean;
   wake: Set<() => void>;
   stop: AbortController;
@@ -13,6 +25,11 @@ type Live = {
 
 export class LiveAnswers {
   private readonly live = new Map<string, Live>();
+  private readonly limits: LiveLimits;
+
+  constructor(limits: Partial<LiveLimits> = {}) {
+    this.limits = { ...DEFAULT_LIMITS, ...limits };
+  }
 
   /**
    * Starts a turn on `id`: `make` gets the turn's stop signal and returns its response, whose body is drained into a
@@ -26,6 +43,8 @@ export class LiveAnswers {
     const stop = new AbortController();
     const entry: Live = {
       chunks: [],
+      bytes: 0,
+      readers: 0,
       done: false,
       wake: new Set(),
       stop,
@@ -55,17 +74,47 @@ export class LiveAnswers {
     const entry = this.live.get(id);
     await entry?.ready;
     if (!entry?.headers) return undefined;
+    if (entry.readers >= this.limits.maxReaders)
+      return Response.json(
+        { error: "Too many readers on this answer. Try again." },
+        { status: 429, headers: { "retry-after": "5" } },
+      );
+    entry.readers++;
     let next = 0;
     let waiting: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let closed = false;
+    // Idempotent: counts the reader out, clears its timer and settles a pull still waiting for a chunk.
+    const release = () => {
+      if (closed) return;
+      closed = true;
+      entry.readers--;
+      clearTimeout(timer);
+      if (waiting) {
+        entry.wake.delete(waiting);
+        waiting();
+      }
+    };
     const body = new ReadableStream<Uint8Array>({
+      start: (controller) => {
+        timer = setTimeout(() => {
+          release();
+          controller.close();
+        }, this.limits.readerMs);
+        timer.unref?.();
+      },
       pull: async (controller) => {
-        while (next >= entry.chunks.length && !entry.done)
+        while (!closed && next >= entry.chunks.length && !entry.done)
           await new Promise<void>((r) => entry.wake.add((waiting = r)));
+        if (closed) return;
         if (next < entry.chunks.length)
           controller.enqueue(entry.chunks[next++]!);
-        else controller.close();
+        else {
+          release();
+          controller.close();
+        }
       },
-      cancel: () => void (waiting && entry.wake.delete(waiting)),
+      cancel: release,
     });
     return new Response(body, { headers: entry.headers });
   }
@@ -84,11 +133,17 @@ export class LiveAnswers {
     try {
       for (let r = await reader.read(); !r.done; r = await reader.read()) {
         entry.chunks.push(r.value);
+        entry.bytes += r.value.byteLength;
         this.notify(entry);
+        if (entry.bytes > this.limits.maxBytes) {
+          entry.stop.abort();
+          break;
+        }
       }
     } catch (e) {
       console.error("[chat]", e);
     } finally {
+      void reader.cancel().catch(() => undefined);
       entry.done = true;
       this.notify(entry);
       this.live.delete(id);

@@ -109,3 +109,59 @@ test("stop aborts the signal make() was given", async () => {
   assert.equal(signal.aborted, true);
   t.end();
 });
+
+test("a turn past the replay byte cap is stopped, its readers end, and the buffer is released", async () => {
+  const live = new LiveAnswers({ maxBytes: 4 });
+  let signal!: AbortSignal;
+  const t = turn();
+  const r = (await live.start("t", async (s) => ((signal = s), t.make())))!;
+  t.push("ab");
+  t.push("cdef");
+  assert.equal(await text(r), "abcdef", "readers get what was buffered, then the end");
+  assert.equal(signal.aborted, true, "the model run is aborted");
+  await tick();
+  assert.equal(await live.read("t"), undefined);
+});
+
+test("a reader past the cap is refused with 429 and a freed slot is reusable", async () => {
+  const live = new LiveAnswers({ maxReaders: 2 });
+  const t = turn();
+  const first = (await live.start("t", t.make))!;
+  const second = (await live.read("t"))!;
+  const third = (await live.read("t"))!;
+  assert.equal(third.status, 429);
+  assert.equal(third.headers.get("retry-after"), "5");
+  await second.body!.cancel();
+  const again = (await live.read("t"))!;
+  assert.equal(again.status, 200, "a cancelled reader frees its slot");
+  t.push("x");
+  t.end();
+  assert.deepEqual([await first.text(), await again.text()], ["x", "x"]);
+});
+
+test("a stale reader is closed after its lifetime and frees its slot while the turn goes on", async () => {
+  const live = new LiveAnswers({ maxReaders: 1, readerMs: 30 });
+  const t = turn();
+  const first = (await live.start("t", t.make))!;
+  assert.equal(await text(first), "", "the reader ends at its deadline with no chunk");
+  const next = (await live.read("t"))!;
+  assert.equal(next.status, 200, "the turn still runs and its slot is free");
+  t.push("late");
+  t.end();
+  assert.equal(await next.text(), "late");
+});
+
+test("cancelling a reader settles its pending pull and leaves no wake callback behind", async () => {
+  const live = new LiveAnswers();
+  const t = turn();
+  await live.start("t", t.make);
+  const reader = (await live.read("t"))!.body!.getReader();
+  const pending = reader.read();
+  await tick();
+  const entry = (live as unknown as { live: Map<string, { wake: Set<unknown>; readers: number }> }).live.get("t")!;
+  assert.deepEqual([entry.wake.size, entry.readers], [2, 2], "start() reader and this one wait");
+  await reader.cancel();
+  assert.deepEqual(await pending, { done: true, value: undefined });
+  assert.deepEqual([entry.wake.size, entry.readers], [1, 1], "only the start() reader remains");
+  t.end();
+});

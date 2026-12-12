@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { sendWebResponse, toWebRequest } from "./webAdapter";
+import { LiveAnswers } from "./liveAnswers";
 
 async function serve(handler: (req: Request) => Response | Promise<Response>) {
   const server = http.createServer(async (req, res) => sendWebResponse(res, await handler(await toWebRequest(req))));
@@ -74,4 +75,26 @@ test("response: an empty body ends the response", async () => {
     assert.equal(res.headers.get("allow"), "POST, DELETE");
     assert.equal(await res.text(), "");
   } finally { s.close(); }
+});
+
+test("response: a live answer's reader that goes away over HTTP frees its slot and its pending pull", async () => {
+  const live = new LiveAnswers({ maxReaders: 2 });
+  let end!: () => void;
+  await live.start("t", async () => new Response(new ReadableStream({ start(c) { end = () => c.close(); } }), { headers: { "content-type": "text/event-stream" } }));
+  const s = await serve(async () => (await live.read("t")) ?? new Response(null, { status: 204 }));
+  try {
+    const ctl = new AbortController();
+    const first = await fetch(s.url, { signal: ctl.signal });
+    assert.equal(first.status, 200);
+    assert.equal((await fetch(s.url)).status, 429, "start()'s reader and this one fill the cap");
+    ctl.abort();
+    let status = 0;
+    for (let i = 0; i < 100 && status !== 200; i++) {
+      const r = await fetch(s.url, { signal: AbortSignal.timeout(300) }).catch(() => undefined);
+      status = r?.status ?? 0;
+      await r?.body?.cancel();
+      if (status !== 200) await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal(status, 200, "the aborted client's slot was released");
+  } finally { end(); s.close(); }
 });
