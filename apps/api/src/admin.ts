@@ -7,6 +7,7 @@ import path from "node:path";
 import { writeSecretOnce } from "@falkon/shared";
 import type { IncomingMessage, ServerResponse } from "node:http";
 export { MAX_BODY_BYTES } from "./request";
+import { betaAccess, markOperator } from "./beta";
 import { ConnectionsController, ConnectionService } from "./connections";
 import { allowedHosts, restrict, sendJson } from "./http";
 import { ProductEvents, ProductEventsController } from "./events";
@@ -55,7 +56,7 @@ const sha256 = (s: string) => createHash("sha256").update(s).digest();
  * (none, repeated, wrong scheme, empty, wrong token) gets the same response, whatever the method or path.
  * The token is read from this header only, never from the query, body or cookies.
  */
-function requireBearer(app: INestApplication, token: () => string) {
+function requireBearer(app: INestApplication, token: () => string, beta?: ReturnType<typeof betaAccess>) {
   app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
     // Node keeps only the first of repeated Authorization headers, so count them in the raw header list.
     const count = req.rawHeaders.filter((h, i) => i % 2 === 0 && h.toLowerCase() === "authorization").length;
@@ -63,11 +64,14 @@ function requireBearer(app: INestApplication, token: () => string) {
     const presented = count === 1 && header.startsWith("Bearer ") ? header.slice(7) : "";
     // Both digests are always computed, so the work does not depend on how the header failed.
     // An unreadable or invalid expected token authorizes nobody; an empty one never matches, even an empty presented value.
+    if (beta && req.headers["x-falkon-ui-mode"] === "legacy") return sendJson(res, 403, { message: "UI configuration mismatch." });
+    if (beta && !count) return void beta(req, res, next);
     let expected = "";
     try { expected = token(); } catch { /* fail closed */ }
     if (!expected || !timingSafeEqual(sha256(presented), sha256(expected))) {
       return sendJson(res, 401, { statusCode: 401, errorCode: "UNAUTHORIZED", message: "Unauthorized." }, { "www-authenticate": "Bearer", connection: "close" });
     }
+    if (beta) markOperator(req);
     next();
   });
 }
@@ -94,7 +98,7 @@ export async function createAdminApp(token: string | (() => string), env: Record
   class AdminModule {}
   const app = await NestFactory.create(AdminModule, { bodyParser: false, logger: ["error", "warn"] });
   restrict(app, ["GET", "POST", "PUT", "PATCH", "DELETE"], allowedHosts(env));
-  requireBearer(app, typeof token === "string" ? () => token : token);
+  requireBearer(app, typeof token === "string" ? () => token : token, betaAccess(env));
   return app;
 }
 

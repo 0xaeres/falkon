@@ -1,3 +1,4 @@
+import { headers as requestHeaders } from "next/headers";
 import { connection } from "next/server";
 import "server-only";
 import { readFileSync, statSync } from "node:fs";
@@ -49,12 +50,22 @@ export async function forward(
   if (!process.env.ENGINE_URL) return notSet();
   let res: Response;
   try {
+    const headers = new Headers({ "content-type": "application/json" });
+    if (process.env.FALKON_BETA_PRODUCT !== undefined) {
+      headers.set("x-falkon-beta-product", process.env.FALKON_BETA_PRODUCT);
+      const incoming = await requestHeaders();
+      for (const name of ["cookie", "origin", "sec-fetch-site", "x-forwarded-for"]) {
+        const value = incoming.get(name);
+        if (value) headers.set(name, value);
+      }
+    } else {
+      headers.set("authorization", `Bearer ${adminToken()}`);
+      headers.set("x-falkon-ui-mode", "legacy");
+    }
     res = await fetch(`${process.env.ENGINE_URL}${path}`, {
       method: init.method ?? "GET",
-      headers: {
-        authorization: `Bearer ${adminToken()}`,
-        "content-type": "application/json",
-      },
+      headers,
+      redirect: "error",
       ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
       // A streamed answer runs as long as the client stays; the client going away aborts the engine call too.
       signal: init.stream ?? AbortSignal.timeout(15_000),
@@ -65,6 +76,11 @@ export async function forward(
       { error: "Falkon is unavailable. Try again." },
       { status: 502 },
     );
+  }
+  if (path.startsWith("/api/auth/")) {
+    const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store" });
+    for (const cookie of res.headers.getSetCookie()) headers.append("set-cookie", cookie);
+    return new Response(res.body, { status: res.status, headers });
   }
   if (res.ok)
     return new Response(res.status === 204 ? null : res.body, {

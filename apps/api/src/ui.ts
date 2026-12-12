@@ -1,3 +1,4 @@
+import { testerProduct } from "./beta";
 // UI-shaped Product routes (/ui/products...) on the admin listener: the only way Products are created, edited and deleted.
 import { Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Req } from "@nestjs/common";
 import type { IncomingMessage } from "node:http";
@@ -254,8 +255,9 @@ export class UiProductsController {
   constructor(@Inject(UiProductService) private readonly products: UiProductService) {}
 
   @Get()
-  list() {
-    return this.products.list();
+  async list(@Req() req: IncomingMessage) {
+    const product = testerProduct(req);
+    return product ? [await this.products.get(product)] : this.products.list();
   }
 
   @Post()

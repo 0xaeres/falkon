@@ -30,6 +30,8 @@ export function WorkspaceHeader({
   productId,
   product,
   products,
+  tester = false,
+  beta = false,
   active,
   status,
   dot,
@@ -38,6 +40,8 @@ export function WorkspaceHeader({
   productId: string;
   product: Product;
   products?: Product[];
+  tester?: boolean;
+  beta?: boolean;
   active: PageName;
   status?: Status;
   dot: Tone;
@@ -100,13 +104,13 @@ export function WorkspaceHeader({
               )}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem asChild className="gap-2.5">
+          {!tester && <DropdownMenuSeparator />}
+          {!tester && <DropdownMenuItem asChild className="gap-2.5">
             <Link href="/setup">
               <Plus className="size-4" />
               New Product
             </Link>
-          </DropdownMenuItem>
+          </DropdownMenuItem>}
         </DropdownMenuContent>
       </DropdownMenu>
       <span className="text-input" aria-hidden="true">
@@ -125,7 +129,7 @@ export function WorkspaceHeader({
           {status.verdict}
         </Link>
       )}
-      {active !== "Connect" && (
+      {!tester && active !== "Connect" && (
         <Button asChild size="sm" className="h-7 rounded-md px-2.5 text-xs">
           <Link href={`/${productId}/connect`}>
             <Plug className="size-3.5" />
@@ -133,6 +137,11 @@ export function WorkspaceHeader({
           </Link>
         </Button>
       )}
+      {beta && <Button size="sm" variant="ghost" onClick={async () => {
+        const response = await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+        if (response.ok) window.location.assign("/account");
+        else window.alert("Sign-out failed. Try again.");
+      }}>Sign out</Button>}
     </header>
   );
 }

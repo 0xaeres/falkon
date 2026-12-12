@@ -4,8 +4,9 @@ import { Controller, Delete, Get, HttpCode, Inject, Param, Post, Query, Req, Res
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { chatMessageRequestSchema, messagesToAnswers, type ChatMessageLike, type Thread, type ThreadSummary } from "@falkon/contracts";
-import type { PrismaClient } from "@falkon/db";
+import type { Prisma, PrismaClient } from "@falkon/db";
 import { memorySignals, noneAccessPolicy, scopeFor, type Signals } from "@falkon/shared";
+import { threadOwner } from "./beta";
 import { pruneDiagrams } from "./diagramPrune";
 import { AskError } from "./engine/ask/errors";
 import { sendJson } from "./http";
@@ -37,35 +38,41 @@ export class ThreadService {
     return p;
   }
 
-  private async thread(slug: string, id: string) {
-    const chat = await this.db.chat.findUnique({ where: { id } });
-    if (!chat || chat.productId !== slug) throw threadNotFound();
+  private async thread(slug: string, id: string, owner?: string) {
+    const where: Prisma.ChatWhereUniqueInput = { id, productId: slug };
+    if (owner === UI_PRINCIPAL) where.OR = [{ createdBy: null }, { createdBy: { not: { startsWith: "beta:" } } }];
+    else if (owner !== undefined) where.createdBy = owner;
+    const chat = await this.db.chat.findUnique({ where });
+    if (!chat) throw threadNotFound();
     return chat;
   }
 
-  async list(slug: string): Promise<ThreadSummary[]> {
+  async list(slug: string, owner?: string): Promise<ThreadSummary[]> {
     await this.product(slug);
-    const chats = await this.db.chat.findMany({ where: { productId: slug, OR: [{ createdBy: { in: [UI_PRINCIPAL, "anonymous"] } }, { visibility: "PUBLIC" }] }, orderBy: { updatedAt: "desc" }, take: LIST_CAP, select: { id: true, name: true, updatedAt: true } });
+    const where: Prisma.ChatWhereInput = { productId: slug };
+    if (owner && owner !== UI_PRINCIPAL) where.createdBy = owner;
+    else where.OR = [{ createdBy: { in: [UI_PRINCIPAL, "anonymous"] } }, { visibility: "PUBLIC" }];
+    const chats = await this.db.chat.findMany({ where, orderBy: { updatedAt: "desc" }, take: LIST_CAP, select: { id: true, name: true, updatedAt: true } });
     return chats.map((c) => ({ id: c.id, productId: slug, title: title(c.name), updatedAt: c.updatedAt.getTime() }));
   }
 
-  async create(slug: string): Promise<Thread> {
+  async create(slug: string, owner?: string): Promise<Thread> {
     await this.product(slug);
-    const c = await this.db.chat.create({ data: { id: randomUUID(), productId: slug, createdBy: UI_PRINCIPAL, visibility: "PRIVATE", messages: [] } });
+    const c = await this.db.chat.create({ data: { id: randomUUID(), productId: slug, createdBy: owner ?? UI_PRINCIPAL, visibility: "PRIVATE", messages: [] } });
     this.signals.changed();
     return { id: c.id, productId: slug, title: title(c.name), updatedAt: c.updatedAt.getTime(), answers: [] };
   }
 
-  async get(slug: string, id: string): Promise<Thread> {
+  async get(slug: string, id: string, owner?: string): Promise<Thread> {
     await this.product(slug);
-    const c = await this.thread(slug, id);
+    const c = await this.thread(slug, id, owner);
     return { id: c.id, productId: slug, title: title(c.name), updatedAt: c.updatedAt.getTime(), answers: messagesToAnswers(slug, messagesOf(c.messages)) };
   }
 
   /** Removes a thread that has no answer (the UI's cleanup after a failed first send); a thread with an answer is refused unless `force`, which also stops a turn still being written. */
-  async remove(slug: string, id: string, force = false): Promise<void> {
+  async remove(slug: string, id: string, force = false, owner?: string): Promise<void> {
     await this.product(slug);
-    const c = await this.thread(slug, id);
+    const c = await this.thread(slug, id, owner);
     if (force) {
       this.live.stop(id);
       const { count } = await this.db.chat.deleteMany({ where: { id, productId: slug } });
@@ -84,16 +91,16 @@ export class ThreadService {
    * One turn. Resolves to the response to stream, or throws an HttpException; Ask errors become JSON in the controller.
    * The turn runs to its end whether or not the client stays (`resume` reads it again); only `stop` ends it early.
    */
-  async message(slug: string, id: string, input: { text: string; languageModel?: { provider: string; model: string } }): Promise<Response> {
+  async message(slug: string, id: string, input: { text: string; languageModel?: { provider: string; model: string } }, owner?: string): Promise<Response> {
     const { repoNames } = await this.product(slug);
-    const chat = await this.thread(slug, id);
+    const chat = await this.thread(slug, id, owner);
     const { generation } = await this.products.status(slug);
     if (generation === null) throw error(409, "NO_GENERATION", NO_GENERATION);
 
     const history = messagesOf(chat.messages);
     const user = { id: randomUUID(), role: "user" as const, parts: [{ type: "text" as const, text: input.text }] };
     // The Product's repositories exactly (the same intersection the MCP path uses), whatever the caller sent.
-    const effective = noneAccessPolicy().effectiveScope({ ...scopeFor(["*"]), principal: UI_PRINCIPAL }, repoNames)!;
+    const effective = noneAccessPolicy().effectiveScope({ ...scopeFor(["*"]), principal: owner ?? UI_PRINCIPAL }, repoNames)!;
     const { uiChatResponse } = await import("./engine/ask/uiChat");
     const response = await this.live.start(id, (signal) => uiChatResponse({
       messages: [...history, user] as never,
@@ -126,16 +133,16 @@ export class ThreadService {
   }
 
   /** The answer being written in the thread, from its first chunk; undefined when none is. */
-  async resume(slug: string, id: string): Promise<Response | undefined> {
+  async resume(slug: string, id: string, owner?: string): Promise<Response | undefined> {
     await this.product(slug);
-    await this.thread(slug, id);
+    await this.thread(slug, id, owner);
     return this.live.read(id);
   }
 
   /** Stops the answer being written in the thread: the question stays stored, the answer is not. */
-  async stop(slug: string, id: string): Promise<void> {
+  async stop(slug: string, id: string, owner?: string): Promise<void> {
     await this.product(slug);
-    await this.thread(slug, id);
+    await this.thread(slug, id, owner);
     this.live.stop(id);
   }
 }
@@ -145,25 +152,25 @@ export class ThreadsController {
   constructor(@Inject(ThreadService) private readonly threads: ThreadService) {}
 
   @Get(":slug/threads")
-  list(@Param("slug") slug: string) {
-    return this.threads.list(slug);
+  list(@Param("slug") slug: string, @Req() req: IncomingMessage) {
+    return this.threads.list(slug, threadOwner(req));
   }
 
   @Post(":slug/threads")
-  create(@Param("slug") slug: string) {
-    return this.threads.create(slug);
+  create(@Param("slug") slug: string, @Req() req: IncomingMessage) {
+    return this.threads.create(slug, threadOwner(req));
   }
 
   @Get(":slug/threads/:id")
-  get(@Param("slug") slug: string, @Param("id") id: string) {
-    return this.threads.get(slug, id);
+  get(@Param("slug") slug: string, @Param("id") id: string, @Req() req: IncomingMessage) {
+    return this.threads.get(slug, id, threadOwner(req));
   }
 
   @Delete(":slug/threads/:id")
   @HttpCode(204)
-  remove(@Param("slug") slug: string, @Param("id") id: string, @Query("force") force?: string | string[]) {
+  remove(@Param("slug") slug: string, @Param("id") id: string, @Query("force") force: string | string[] | undefined, @Req() req: IncomingMessage) {
     // Only the single value `true` is force; a repeated param arrives as an array.
-    return this.threads.remove(slug, id, force === "true");
+    return this.threads.remove(slug, id, force === "true", threadOwner(req));
   }
 
   @Post(":slug/threads/:id/messages")
@@ -172,7 +179,7 @@ export class ThreadsController {
     const input = await body(req, chatMessageRequestSchema);
     let response: Response;
     try {
-      response = await this.threads.message(slug, id, input);
+      response = await this.threads.message(slug, id, input, threadOwner(req));
     } catch (e) {
       // Ask errors (no model configured, unknown model) keep the shape the web Ask routes use.
       if (e instanceof AskError) return sendJson(res, e.statusCode, { statusCode: e.statusCode, errorCode: e.errorCode, message: e.message }, e.retryAfter === undefined ? {} : { "retry-after": String(e.retryAfter) });
@@ -183,16 +190,16 @@ export class ThreadsController {
 
   /** Resumes the answer being written (204 when none is): a client that lost its connection reads it again from the start. */
   @Get(":slug/threads/:id/stream")
-  async stream(@Param("slug") slug: string, @Param("id") id: string, @Res() res: ServerResponse) {
+  async stream(@Param("slug") slug: string, @Param("id") id: string, @Res() res: ServerResponse, @Req() req: IncomingMessage) {
     if (!isProductName(slug)) throw notFound();
-    const response = await this.threads.resume(slug, id);
+    const response = await this.threads.resume(slug, id, threadOwner(req));
     if (!response) return void res.writeHead(204).end();
     await sendWebResponse(res, response);
   }
 
   @Post(":slug/threads/:id/stop")
   @HttpCode(204)
-  stop(@Param("slug") slug: string, @Param("id") id: string) {
-    return this.threads.stop(slug, id);
+  stop(@Param("slug") slug: string, @Param("id") id: string, @Req() req: IncomingMessage) {
+    return this.threads.stop(slug, id, threadOwner(req));
   }
 }

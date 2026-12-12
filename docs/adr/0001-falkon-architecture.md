@@ -258,6 +258,8 @@ Edge vocabulary and derivation follow *earlier ADR* 4.4: `CALLS` (an AST call ex
 - **Sessions (P11).** The Nest layer keeps its own map from MCP session id to the Product's row id, the principal and the sha256 fingerprint of the sorted effective set at creation. A request carrying a session id is checked against it before `mcp.ts` sees the request: an id it never bound, one bound to another Product or principal, or one whose fingerprint no longer matches (membership or key scope changed) is a 404 `Session not found.`, and starts no session. A fingerprint mismatch also closes the session in `mcp.ts`. Only a request without a session id reaches `mcp.ts` unbound; the id in its response is bound then. The map holds at most 1,000 sessions and closes the least recently used one past that.
 - **Known gap.** A Product's scope keeps today's knowledge base rule: a knowledge repository is visible when its owner is. The citation rule of [7.1](#71-knowledge-base-isolation) (P6) is not built (cycle 7, D44): `citeRepos` defaults to none, so the default-on knowledge base cannot cross Products, and it stays a known gap until `citeRepos` is used.
 
+**2026-12-12 amendment.** An operator may enable private beta access for one Product. An expiring, single-use registration code enrolls an email/password account. Code redemption and credential creation share a Postgres transaction. Better Auth verifies the signed browser cookie against a stored session on the API. The Product list, thread queries, and event streams use the verified tester identity. Private beta threads belong to their creator. The configured operator account can manage Products and connections and use legacy chats. The UI forwards browser credentials in beta mode. Direct operator tooling keeps its existing bearer credential. MCP access continues to use the Product Access Policy.
+
 ### 4.6 NestJS strangler boundary (D7)
 
 **Decision.** A NestJS application serves `/mcp/<product>` and the admin listener. It delegates to the existing tool runners (`createToolRunner` in `tools.ts`) with a `Scope` built from the Product and the access policy. New capabilities go in new packages and additive tools. The old Next.js routes stayed until the contract and golden tests passed against the Nest boundary; they are now removed (S70, D135 to D142): the web package is deleted, the engine core (tools, MCP server, Ask agent) lives in `apps/api/src/engine/`, and the Falkon UI is the only web surface. It reaches search, threads and knowledge base actions through Product-scoped routes on the admin listener, so every UI call is scoped by Product (D135, D138). The plain HTTP Ask and chat endpoints and `/api/mcp` are not ported (D136); Ask is the UI chat and `ask_codebase` on `/mcp/<product>`, which saves a Product thread and returns a link to it in the Falkon UI (D139). The sync path and the Zoekt path are not modified by any MVP slice.
@@ -564,7 +566,7 @@ New capabilities also pass the D8 rule ([4.7](#47-capabilities-earn-their-place-
 
 ## 10. Non-goals
 
-- Users, organisations, SSO, OAuth, permission sync, GitHub Apps.
+- Users outside the private beta exception in section 4.5, organisations, SSO, OAuth, permission sync, GitHub Apps.
 - Code hosts other than GitHub and generic git.
 - Embeddings, vector search, and reranking. Model-written answers in vanilla MCP tools (agent tools may write them, [4.2](#42-mcp-serving-needs-no-model-knowledge-base-and-ui-ask-use-server-models-d3) amendment of 2026-10-29).
 - The semantic overlay of model predictions (*earlier ADR* 4.8).

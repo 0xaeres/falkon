@@ -62,6 +62,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   const {
     product,
     status: live,
+    tester,
     statusError,
     refreshStatus,
     refresh,
@@ -123,7 +124,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
               : "No index is published yet. Chat opens when the first one is ready."}
           </p>
         </div>
-        <Button
+        {!tester && <Button
           disabled={busy}
           aria-busy={busy || undefined}
           onClick={() => void syncNow()}
@@ -134,7 +135,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
             <RefreshCw data-icon="inline-start" />
           )}
           Sync now
-        </Button>
+        </Button>}
       </div>
 
       {building && (
@@ -172,7 +173,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
           <CardTitle>Use {product.name}</CardTitle>
         </CardHeader>
         <div className="flex flex-1 flex-col divide-y">
-          {SHORTCUTS.map(({ page, icon: Icon, title, text }) => (
+          {SHORTCUTS.filter(item => !tester || item.page !== "connect").map(({ page, icon: Icon, title, text }) => (
             <Link
               key={page}
               href={`/${product.id}/${page}`}

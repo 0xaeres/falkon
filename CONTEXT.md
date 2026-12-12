@@ -67,3 +67,7 @@ _Avoid_: Summary, architecture doc
 **Knowledge base**:
 Model-written documents about one repository whose every citation was checked against the repository at the commit they describe. A knowledge base is visible exactly where its owner repository is.
 _Avoid_: Wiki, docs, generated summary
+
+## Beta account
+
+A tester signs in with a beta account to use the operator-selected Product. The tester owns each chat thread they create. The operator issues an expiring registration code for one account and manages the Product.

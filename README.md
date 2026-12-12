@@ -459,6 +459,26 @@ Enable it with `knowledgeBase.enabled` (on by default) and set the `LLM_*` varia
 
 To report a vulnerability, do not open a public issue. See [CONTRIBUTING.md](CONTRIBUTING.md#reporting-security-issues).
 
+### Private beta accounts
+
+Configure an existing Product slug in `FALKON_BETA_PRODUCT` on both the API and UI. Set `BETTER_AUTH_URL` on the API to the exact HTTPS origin testers visit (loopback HTTP works for local testing). Give the API a random `BETTER_AUTH_SECRET` of at least 32 characters, for example one generated with `openssl rand -hex 32`. Publish the UI through that origin and keep the admin listener private. Apply the Prisma schema with the usual database push before starting the updated API. Leave beta variables unset for the existing self-hosted mode.
+
+Keep tester ingress closed while upgrading both services. The older UI presents the same bearer as direct operator clients. Before enabling ingress, remove the `data:/data:ro` mount and `ENGINE_ADMIN_TOKEN` from the tester-facing UI service. With Docker Compose, use this service override for the beta deployment:
+
+```yaml
+services:
+  ui:
+    volumes: !reset []
+    environment:
+      ENGINE_ADMIN_TOKEN: ""
+```
+
+Start both upgraded services with the matching Product slug. From a signed-out browser, check that the Product page redirects to `/account` and the connections API denies access before opening ingress. Keep the beta UI isolated from operator credentials during rollback as well.
+
+Issue a code from the operator shell with `docker compose exec api node apps/api/dist/betaAccount.js invite`. Give it privately to one tester. It expires after 24 hours. At `/account`, choose **Register with a code**, enter email, password and code, then sign in. The tester can use the shared Product and access their own chats. **Sign out** in the workspace ends the server session.
+
+To bootstrap browser management, issue a fresh code and register your own account yourself. From the trusted shell run `docker compose exec api node apps/api/dist/betaAccount.js id <your-email>` after successfully registering. Set the returned immutable ID as `FALKON_BETA_OPERATOR_ID` on the API and recreate the API container. This account can manage Products and connections and use legacy chats. Use a separate tester account for private beta chats. Product deletion retains its existing behavior and removes the Product's chats.
+
 ## Project layout
 
 | Package | Role |

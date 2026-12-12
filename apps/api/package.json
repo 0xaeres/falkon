@@ -23,6 +23,7 @@
     "@falkon/db": "workspace:*",
     "@falkon/shared": "workspace:*",
     "ai": "6.0.167",
+    "better-auth": "1.7.30",
     "dedent": "1.7.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.0",

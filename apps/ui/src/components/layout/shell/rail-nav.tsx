@@ -22,6 +22,7 @@ export type PageName = (typeof PAGES)[number]["name"] | "Settings";
 /** The rail: page links, the chat list passed in as `history`, then Settings. */
 export function RailNav({
   mobile = false,
+  tester = false,
   productId,
   active,
   dot,
@@ -29,6 +30,7 @@ export function RailNav({
   onNavigate,
 }: {
   mobile?: boolean;
+  tester?: boolean;
   productId: string;
   active: PageName;
   dot: Tone;
@@ -77,14 +79,14 @@ export function RailNav({
   return (
     <>
       <nav aria-label="Main" className="flex shrink-0 flex-col gap-0.5 p-2">
-        {PAGES.map(({ name, icon }) => item(name, icon, mobile))}
+        {PAGES.filter(page => !tester || page.name !== "Connect").map(({ name, icon }) => item(name, icon, mobile))}
       </nav>
       {history}
       <nav
         aria-label="Product"
         className="flex shrink-0 flex-col gap-0.5 border-t border-sidebar-border p-2"
       >
-        {item("Settings", Settings, mobile)}
+        {!tester && item("Settings", Settings, mobile)}
       </nav>
     </>
   );

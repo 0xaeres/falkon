@@ -29,6 +29,7 @@ import { WorkspaceHeader } from "./shell/workspace-header";
 import { cn } from "@/lib/utils";
 
 type Workspace = {
+  tester?: boolean;
   product: Product;
   status?: Status;
   threads: ThreadSummary[];
@@ -62,10 +63,14 @@ export async function deleteThreadFrom(
 export function WorkspaceShell({
   productId,
   initialProduct,
+  beta = false,
+  tester = false,
   children,
 }: {
   productId: string;
   initialProduct: Product;
+  beta?: boolean;
+  tester?: boolean;
   children: ReactNode;
 }) {
   const pathname = usePathname();
@@ -156,6 +161,7 @@ export function WorkspaceShell({
     return <ErrorState error={error} retry={() => void refreshProduct()} />;
   if (!product) return <LoadingMark />;
   const context: Workspace = {
+    tester,
     product,
     status,
     threads: threads ?? [],
@@ -180,6 +186,7 @@ export function WorkspaceShell({
   const rail = (mobile = false) => (
     <RailNav
       mobile={mobile}
+      tester={tester}
       productId={productId}
       active={active}
       dot={dot}
@@ -219,6 +226,8 @@ export function WorkspaceShell({
       />
       <div className="flex h-dvh flex-col overflow-hidden">
         <WorkspaceHeader
+          tester={tester}
+          beta={beta}
           productId={productId}
           product={product}
           products={products}

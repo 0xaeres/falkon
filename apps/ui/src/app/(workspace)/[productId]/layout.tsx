@@ -1,15 +1,20 @@
 import { Suspense, type ReactNode } from "react";
 import { WorkspaceShell } from "@/components/layout/workspace-shell";
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { engineProduct } from "@/lib/api/engine";
 import { LoadingMark } from "@/components/ui/primitives";
 type Props = { children: ReactNode; params: Promise<{ productId: string }> };
 async function Workspace({ children, params }: Props) {
   const { productId } = await params;
+  const beta = process.env.FALKON_BETA_PRODUCT !== undefined;
+  const tester = beta && (await headers()).get("x-falkon-beta-operator") === "0";
   const initialProduct = (await engineProduct(productId)) ?? notFound();
   return (
     <WorkspaceShell
       key={productId}
+      beta={beta}
+      tester={tester}
       productId={productId}
       initialProduct={initialProduct}
     >

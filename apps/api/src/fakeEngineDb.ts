@@ -13,7 +13,8 @@ function matches(row: Row, where: Where = {}): boolean {
     if (v && typeof v === "object" && !(v instanceof Date)) {
       if ("in" in v) return v.in.includes(value);
       if ("notIn" in v) return !v.notIn.includes(value);
-      if ("not" in v) return value !== v.not;
+      if ("not" in v) return !matches(row, { [k]: v.not });
+      if ("startsWith" in v) return typeof value === "string" && value.startsWith(v.startsWith);
     }
     return v instanceof Date ? value instanceof Date && value.getTime() === v.getTime() : value === v;
   });

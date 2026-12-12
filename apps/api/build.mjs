@@ -15,7 +15,7 @@ const keepSourceUrl = {
 };
 
 await build({
-  entryPoints: ["src/main.ts"],
+  entryPoints: ["src/main.ts", "src/betaAccount.ts"],
   // Splitting moves the dynamically imported `ai` SDK into chunks under dist/chunks that load on first ask_codebase use;
   // a single-file bundle would still evaluate it at start. `node dist/main.js` is unchanged.
   outdir: "dist",

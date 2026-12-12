@@ -2,6 +2,7 @@ import { Controller, Get, HttpException, Inject, Param, Req, Res } from "@nestjs
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { productEventSchemas, type ProductEventName } from "@falkon/contracts";
 import type { Signals } from "@falkon/shared";
+import { threadOwner } from "./beta";
 import { error } from "./request";
 import { isProductName } from "./product";
 import type { ThreadService } from "./threads";
@@ -38,23 +39,25 @@ export class ProductEvents {
     private readonly keepaliveMs = 25_000,
   ) {}
 
-  private async read(slug: string): Promise<State> {
-    const [status, threads] = await Promise.all([this.ui.status(slug), this.threads.list(slug)]);
+  private async read(audience: string): Promise<State> {
+    const [slug, owner] = JSON.parse(audience) as [string, string?];
+    const [status, threads] = await Promise.all([this.ui.status(slug), this.threads.list(slug, owner ?? undefined)]);
     return { status: JSON.stringify(productEventSchemas.status.parse(status)), threads: JSON.stringify(productEventSchemas.threads.parse(threads)) };
   }
 
   /** Reads the current state (404 for an unknown Product, before `begin` runs), calls `begin` to start the response, sends the state and registers the stream. Returns the close function. */
-  async open(slug: string, sink: Sink, begin: () => void): Promise<() => void> {
-    const state = await this.read(slug);
+  async open(slug: string, sink: Sink, begin: () => void, owner?: string): Promise<() => void> {
+    const audience = JSON.stringify([slug, owner]);
+    const state = await this.read(audience);
     begin();
     const w: Watcher = { sink, sent: state };
-    const set = this.watchers.get(slug) ?? new Set();
+    const set = this.watchers.get(audience) ?? new Set();
     set.add(w);
-    this.watchers.set(slug, set);
+    this.watchers.set(audience, set);
     this.unsubscribe ??= this.signals.onChanged(() => this.signal());
     this.keepalive ??= setInterval(() => this.each((slug, x) => this.send(slug, x, ": keepalive\n\n")), this.keepaliveMs).unref();
-    for (const name of ["status", "threads"] as const) this.send(slug, w, frame(name, state[name]));
-    return () => this.remove(slug, w);
+    for (const name of ["status", "threads"] as const) this.send(audience, w, frame(name, state[name]));
+    return () => this.remove(audience, w);
   }
 
   private each(fn: (slug: string, w: Watcher) => void) {
@@ -137,7 +140,7 @@ export class ProductEventsController {
     close = await this.events.open(slug, res, () => {
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-store", connection: "keep-alive", "x-accel-buffering": "no" });
       res.flushHeaders();
-    });
+    }, threadOwner(req));
     if (closed) close();
   }
 }
