@@ -35,7 +35,7 @@ const tail = [{ type: "text-end", id: "t" }, { type: "data-answer", data: answer
 const enc = new TextEncoder();
 
 /** The scripted model of one turn: the test pushes SSE text and ends or errors it by hand. */
-type Turn = { push: (chunks: object[]) => void; end: () => void; fail: () => void };
+type Turn = { push: (chunks: object[]) => void; end: () => void; fail: () => void; crash: () => void };
 let turn: Turn | undefined;
 let live: LiveAnswers;
 let posts: string[]; // the questions the engine stored: a duplicate turn would add one
@@ -53,6 +53,7 @@ function makeTurn(): { turn: Turn; response: () => Response } {
         c.enqueue(enc.encode("data: [DONE]\n\n"));
         c.close();
       },
+      crash: () => c.error(new Error("upstream died")),
       fail: () => {
         c.enqueue(enc.encode(sse([{ type: "error", errorText: "The model stopped answering." }])));
         c.close();
@@ -253,7 +254,7 @@ test("a stalled model is visible as working, ends with its error, and the thread
 
 test("stale and slow readers hold bounded slots: past the cap a reader gets 429 through the proxy, and a closed reader frees its slot", async () => {
   live = new LiveAnswers({ maxReaders: 2, readerMs: 200 });
-  const { chat } = session();
+  const { chat, dog } = session();
   void send(chat);
   await until(() => !!turn);
   turn!.push(head);
@@ -275,6 +276,7 @@ test("stale and slow readers hold bounded slots: past the cap a reader gets 429 
   // Stale: the turn's own reader is closed by its deadline, the turn keeps running.
   await until(() => chat.status !== "streaming");
   assert.deepEqual(posts, ["Where is it?"]);
+  dog.cancel(); // the cut reader started the watchdog
   turn!.push(tail);
   turn!.end();
   await until(() => live.read("t1").then((r) => r === undefined));
@@ -309,4 +311,42 @@ test("api restart before the answer was stored: the client ends in the failure p
   assert.deepEqual(log.changes, [true, false]);
   assert.equal(answers(chat).length, 0);
   assert.deepEqual(posts, ["Where is it?"]);
+});
+
+test("an upstream stream that throws reaches the client as a broken connection: the watchdog starts, no clean end, no extra POST", async () => {
+  const logged = console.error;
+  console.error = () => undefined; // the api logs the thrown error
+  try {
+    const { chat, events, log } = session();
+    const sent = send(chat);
+    await until(() => !!turn);
+    turn!.push(head);
+    turn!.crash();
+    await sent;
+    assert.equal(chat.status, "error", "not a finished answer");
+    assert.deepEqual(log.changes, [true], "the watchdog owns the turn");
+    events.dispatchEvent(new Event("online"));
+    await until(() => log.gaveUp === 1);
+    assert.deepEqual(posts, ["Where is it?"]);
+  } finally {
+    console.error = logged;
+  }
+});
+
+test("a reader past its lifetime is cut as a broken connection while the turn goes on: the client resumes and lands the answer without another POST", async () => {
+  live = new LiveAnswers({ readerMs: 100 });
+  const { chat, events, log } = session();
+  const sent = send(chat);
+  await until(() => !!turn);
+  turn!.push(head);
+  await sent; // the reader expired
+  assert.equal(chat.status, "error");
+  assert.deepEqual(log.changes, [true]);
+  turn!.push(tail);
+  turn!.end();
+  events.dispatchEvent(new Event("online"));
+  await until(() => log.changes.length === 2);
+  assert.equal(answers(chat).length, 1);
+  assert.deepEqual(posts, ["Where is it?"]);
+  assert.equal(log.gaveUp, 0);
 });
