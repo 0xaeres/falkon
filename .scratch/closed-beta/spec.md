@@ -61,3 +61,9 @@ The user approved the plan, including the ADR exception for beta accounts, open 
 The [baseline report](baseline.md) records the approved follow-up on 2026-12-12. Both fixture status paths returned the same current generation before timing. Typecheck, tests, golden search, unpaid O3 preflight and scripted browser checks passed. Use the readiness-gated measurements for future matched-fixture comparisons. Capture an unchanged-sync baseline on the pinned candidate when the delta sync slice defines the completion signal.
 
 The user approved merging the baseline and starting private beta accounts. The approved overhead limits are a p95 increase of 10 ms for status and search and 25 ms to the first streamed chunk. Compare at least 50 observations per metric in matched runs through the same ingress. The local baseline is not an ingress budget check. Ask before running any paid eval.
+
+## Slice 3 result (2026-12-12)
+
+Built as three parallel parts on `loop/closed-beta-sse` (tip `02d2345`): Ask provider deadlines and title permit, knowledge-base client under a shared breaker, and live-stream recovery with ADR amendments. Audit: `slice3-audit.md`. Codex `gpt-6-sol` review: first pass found three blocking defects, all fixed, second pass approved. Full suite green (1052 pass, 0 fail, 38 skipped for missing Postgres env). Subagent tokens about 520,000. Awaiting digest approval; not merged.
+
+Slice 3 landed on `main` on 2026-12-12 (approved by the owner). Owner note: a knowledge-base generation failure must never block Falkon's main flow. Checked: scans run on their own `kb-scan` queue, a failed or breaker-open scan ends as a FAILED row with only a log line, and search, indexing and chat do not wait on it. Carry into slice 5: add a metric for KB scan failures so they are visible without blocking anything. Not pushed.
