@@ -408,7 +408,7 @@ for (const [label, make, skip] of variants) {
     assert.equal(r?.commitLinks, undefined);
     const s = await store.syncState(id(APP));
     assert.deepEqual([s?.status, s?.waitUntil, s?.error], ["waiting", rate.resetAt, null]);
-    assert.deepEqual(await store.probedCommits(id(APP), c.shas), c.shas.slice(0, 2), "the two answered probes are saved");
+    assert.deepEqual((await store.probedCommits(id(APP), c.shas)).sort(), c.shas.slice(0, 2).sort(), "the two answered probes are saved");
     limited = false;
     await importDiscussions(store, source, target(id, c), KEYS);
     assert.deepEqual(asked, [...c.shas.slice(0, 3), ...c.shas.slice(2)], "the two answered probes are not repeated; the limited one is asked again");

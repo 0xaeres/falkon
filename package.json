@@ -7,7 +7,7 @@
     "db:generate": "pnpm --filter @falkon/db generate",
     "db:push": "pnpm --filter @falkon/db push",
     "dev:backend": "pnpm --filter @falkon/backend dev",
-    "test": "pnpm -r --if-present test",
+    "test": "pnpm -r --workspace-concurrency=1 --if-present test",
     "convert-config": "pnpm --filter @falkon/shared exec tsx ../../scripts/convert-config.ts",
     "golden:record": "pnpm --filter @falkon/shared exec tsx ../../tests/golden/run.ts",
     "golden:diff": "pnpm --filter @falkon/shared exec tsx ../../tests/golden/diff.ts",
