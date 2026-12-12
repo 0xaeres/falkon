@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -31,6 +31,7 @@ import { api } from "@/lib/api/client";
 import { generationAge } from "@/lib/format";
 import { usageLine } from "./agent-tools";
 import { useMinute } from "./use-minute";
+import { syncedSince, syncNotice } from "./sync-notice";
 import { repoState } from "./repo-state";
 import { RepositoryTable } from "./components/repository-table";
 import { StatusFacts } from "./components/status-facts";
@@ -70,6 +71,19 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   const status = live ?? initialStatus;
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [since, setSince] = useState<number | null>(null); // set by "Sync now", cleared once its notice shows
+  const [notice, setNotice] = useState("");
+  const message = syncNotice(status, since);
+  useEffect(() => {
+    if (!message) return;
+    setNotice(message);
+    setSince(null);
+  }, [message]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 8000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   useMinute(); // re-renders each minute; the age itself reads the real clock
   if (statusError && !live)
     return (
@@ -95,10 +109,13 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   async function syncNow() {
     setBusy(true);
     setActionError("");
+    setNotice("");
+    setSince(syncedSince(status));
     try {
       await api.sync(product.id, { action: "retry" });
       await refresh();
     } catch (error) {
+      setSince(null);
       setActionError(
         error instanceof Error
           ? error.message
@@ -153,6 +170,9 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
           </span>
         </div>
       )}
+      <div role="status" aria-live="polite" className="col-span-12 empty:hidden">
+        {notice && <Notice>{notice}</Notice>}
+      </div>
       {actionError && (
         <Notice tone="err" className="col-span-12">
           {actionError}
