@@ -134,3 +134,31 @@ test("isolation: a tripped model does not block another model", async () => {
     s.done();
   }
 });
+
+test("mixed retry: a 503 then a 401 on every call never opens the breaker", async () => {
+  const s = setup((n) => (n % 2 === 1 ? new Response("down", { status: 503 }) : new Response("no", { status: 401 })));
+  try {
+    const client = openAiClient(cfg, { retries: 1, breaker: s.breaker, random: () => 0.5, sleep: async () => {} });
+    for (let i = 0; i < 8; i++) await assert.rejects(client.chat(reqFor("m")), /LLM 401/);
+    assert.equal(s.calls.n, 16);
+  } finally {
+    s.done();
+  }
+});
+
+test("408 is retried, counts toward the breaker, and recovers via a probe", async () => {
+  const s = setup((n) => (n <= 2 ? new Response("slow", { status: 408 }) : n <= 7 ? new Response("slow", { status: 408 }) : ok()));
+  try {
+    const retrying = openAiClient(cfg, { retries: 1, breaker: createModelBreaker(), random: () => 0.5, sleep: async () => {} });
+    await assert.rejects(retrying.chat(reqFor("m")), /LLM 408/);
+    assert.equal(s.calls.n, 2); // retried once
+    s.calls.n = 2;
+    await trip(s.client); // calls 3..7, one attempt each
+    await assert.rejects(s.client.chat(reqFor("m")), ModelUnavailableError);
+    s.tick(40_000);
+    await s.client.chat(reqFor("m")); // probe succeeds
+    await s.client.chat(reqFor("m"));
+  } finally {
+    s.done();
+  }
+});

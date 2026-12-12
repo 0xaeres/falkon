@@ -144,7 +144,7 @@ export function openAiClient(
               }),
               signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
             });
-            if (res.status === 429 || res.status >= 500) {
+            if (res.status === 408 || res.status === 429 || res.status >= 500) {
               lastErr = new Error(`LLM ${res.status}: ${(await res.text()).slice(0, 300)}`);
               transient = true;
               continue;
@@ -163,7 +163,10 @@ export function openAiClient(
             };
           } catch (e) {
             if (signal?.aborted) throw e;
-            if ((e as Error).message?.startsWith("LLM 4")) throw e; // non-retryable client error
+            if ((e as Error).message?.startsWith("LLM 4")) {
+              transient = false; // non-retryable client error; only the last attempt decides the outcome
+              throw e;
+            }
             lastErr = e;
             transient = isNetworkError(e);
           }
