@@ -1,0 +1,58 @@
+rule_files: [alerts.yml]
+evaluation_interval: 15s
+
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'falkon_http_requests_total{service="api",route="/chat",outcome="2xx"}'
+        values: '0+9x40'
+      - series: 'falkon_http_requests_total{service="api",route="/chat",outcome="5xx"}'
+        values: '0+1x40'
+      - series: 'falkon_http_requests_total{service="api",route="/search",outcome="2xx"}'
+        values: '0+99x40'
+      - series: 'falkon_http_requests_total{service="api",route="/search",outcome="5xx"}'
+        values: '0+1x40'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: FalkonHighHTTP5xxRate
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: FalkonHighHTTP5xxRate
+        exp_alerts:
+          - exp_labels: { service: api, route: /chat }
+            exp_annotations: { summary: "More than 5% HTTP 5xx responses on api /chat" }
+
+  - interval: 15s
+    input_series:
+      - series: 'falkon_queue_oldest_job_age_seconds{service="backend",component="repo-index"}'
+        values: '540+15x32'
+      - series: 'falkon_queue_oldest_job_age_seconds{service="backend",component="kb-scan"}'
+        values: '700+15x32'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: FalkonIndexingStalled
+        exp_alerts: []
+      - eval_time: 7m
+        alertname: FalkonIndexingStalled
+        exp_alerts:
+          - exp_labels: { service: backend, component: repo-index }
+            exp_annotations: { summary: "Oldest indexing job has been queued for more than 10 minutes" }
+
+  - interval: 15s
+    input_series:
+      - series: 'up{job="backend",instance="backend:9464"}'
+        values: '1 0x12 1'
+      - series: 'up{job="api",instance="api:3002"}'
+        values: '1x14'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: FalkonServiceDown
+        exp_alerts: []
+      - eval_time: 2m30s
+        alertname: FalkonServiceDown
+        exp_alerts:
+          - exp_labels: { job: backend, instance: "backend:9464" }
+            exp_annotations: { summary: "Prometheus cannot scrape backend:9464" }
+      - eval_time: 3m30s
+        alertname: FalkonServiceDown
+        exp_alerts: []

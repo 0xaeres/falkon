@@ -1,0 +1,15 @@
+# Use with docker-compose.yml and --profile observability.
+services:
+  api:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT-http://otel-collector:4318/v1/traces}
+      LANGFUSE_HOST: ${LANGFUSE_HOST-http://langfuse-web:3000}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  backend:
+    environment:
+      BACKEND_METRICS_PORT: ${BACKEND_METRICS_PORT:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT-http://otel-collector:4318/v1/traces}
+  ui:
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT-http://otel-collector:4318/v1/traces}
