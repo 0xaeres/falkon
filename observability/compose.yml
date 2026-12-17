@@ -9,6 +9,8 @@ services:
   backend:
     environment:
       BACKEND_METRICS_PORT: ${BACKEND_METRICS_PORT:-}
+      # Prometheus scrapes over the compose network (the port is not published), so listen on all container interfaces.
+      BACKEND_METRICS_HOST: ${BACKEND_METRICS_HOST:-0.0.0.0}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT-http://otel-collector:4318/v1/traces}
   ui:
     environment:
