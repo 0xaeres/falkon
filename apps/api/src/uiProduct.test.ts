@@ -190,3 +190,16 @@ test("knowledge: model not ready or knowledge off wins over a pending request", 
   assert.equal(know([asked], true, false).state, "no-model");
   assert.equal(know([asked], false, true).state, "off");
 });
+
+test("lastSync: null until every repository has a finished sync, none in flight or failed; skipped repos ignored", () => {
+  const done = (name: string, outcome: "unchanged" | "updated", min: number, over: Partial<RepoFacts> = {}) => repo(name, { lastSyncOutcome: outcome, lastSyncAt: at(min), ...over });
+  assert.equal(status([repo("a"), repo("b")]).lastSync, null);
+  assert.equal(status([done("a", "unchanged", 5), repo("b")]).lastSync, null);
+  assert.deepEqual(status([done("a", "unchanged", 5), done("b", "unchanged", 2)]).lastSync, { outcome: "unchanged", at: at(2).getTime() });
+  assert.deepEqual(status([done("a", "unchanged", 5), done("b", "updated", 9)]).lastSync, { outcome: "updated", at: at(5).getTime() });
+  assert.equal(status([done("a", "unchanged", 5), done("b", "unchanged", 2, { status: "SYNCING" })]).lastSync, null);
+  assert.equal(status([done("a", "unchanged", 5), done("b", "unchanged", 2, { status: "FAILED" })]).lastSync, null);
+  const skipped = repo("s", { status: "SKIPPED", headCommit: null, lastIndexedAt: null });
+  assert.deepEqual(status([done("a", "updated", 5), skipped]).lastSync, { outcome: "updated", at: at(5).getTime() });
+  assert.equal(status([skipped]).lastSync, null);
+});

@@ -6,10 +6,12 @@ import { prisma, ConnectionSource, RepoKind, RepoStatus, ScanStatus } from "@fal
 import { DEFAULT_SETTINGS, env, gitDirOf, loadConfig, openCredential, parseTicketKeys, postgresProvenanceStore, redisSignals, repoGitDir, repoPath, resolveEnvironmentOverrides, setCredentialResolver, type Config, type SyncState } from "@falkon/shared";
 import type { RepoMetadata } from "./connectors";
 import { credentialsFor } from "./credentials";
-import { cloneOrFetch, localDefaultBranch, repoStats, sortedRefs, upsertGitConfig } from "./git";
+import { cloneOrFetch, git, localDefaultBranch, repoStats, sortedRefs, upsertGitConfig } from "./git";
 import { loadContextResolver } from "./productResolve";
 import { claimIndexRequests, claimSyncRequests, deleteKnowledge, noticeIgnoredContexts, removeOrphans, resolveProducts, syncConnection, syncConnectionRows } from "./sync";
-import { indexRepo, removeShards, writeZoektGitConfig } from "./zoekt";
+import { shardCount, indexRepo, removeShards, writeZoektGitConfig } from "./zoekt";
+import { oncePlusFollowUp } from "./oncePlusFollowUp";
+import { indexFingerprint, shouldSkipIndex } from "./indexFingerprint";
 import { kbModelReady, kbSelected, runKnowledgeScan } from "./kb/scan";
 import { importDiscussions, snapshotSource } from "./discussions";
 import { discussionConnection, planDiscussionSync, runDiscussionJob } from "./discussionSchedule";
@@ -39,7 +41,7 @@ async function reloadConfig() {
 
 // ---- connection sync -----------------------------------------------------------------
 
-const connQueue = new Queue<{ name: string }>("connection-sync", {
+const connQueue = new Queue<{ name: string; manual?: boolean }>("connection-sync", {
   connection,
   defaultJobOptions: { removeOnComplete: 100, removeOnFail: 100, attempts: 1 },
 });
@@ -53,13 +55,16 @@ const enqueueIndex = (repoId: number) =>
   indexQueue.add("index", { repoId }, { jobId: `index-${repoId}-${Math.floor(Date.now() / 60_000)}` });
 
 let pendingConnections = 0;
-const connWorker = new Worker<{ name: string }>(
+const connWorker = new Worker<{ name: string; manual?: boolean }>(
   "connection-sync",
   async (job) => {
     const ids = await syncConnection(job.data.name);
-    // New repos index right away; known ones wait for the reindex schedule.
-    const fresh = await prisma.repo.findMany({ where: { id: { in: ids }, lastIndexedAt: null }, select: { id: true } });
-    for (const r of fresh) await enqueueIndex(r.id);
+    // New repos index right away; known ones wait for the reindex schedule, unless the user asked for this sync.
+    const fresh = job.data.manual ? ids.map((id) => ({ id })) : await prisma.repo.findMany({ where: { id: { in: ids }, lastIndexedAt: null }, select: { id: true } });
+    // SYNCING at enqueue time keeps the status "in flight" until every repo of the round has finished.
+    if (job.data.manual) await prisma.repo.updateMany({ where: { id: { in: ids }, kind: RepoKind.CODE }, data: { status: RepoStatus.SYNCING } });
+    // a manual round must not dedupe against a same-minute job that already finished, or its repos would stay SYNCING
+    for (const r of fresh) await (job.data.manual ? indexQueue.add("index", { repoId: r.id }, { jobId: `index-${r.id}-manual-${Date.now()}` }) : enqueueIndex(r.id));
   },
   { connection, concurrency: DEFAULT_SETTINGS.maxConnectionSyncJobConcurrency },
 );
@@ -106,68 +111,95 @@ async function pickRevisions(dir: string, meta: RepoMetadata) {
   return { revisions: revs.slice(0, MAX_REVISIONS), defaultBranch: def };
 }
 
+/** sha each picked revision resolves to; null when the ref is gone. */
+async function resolveRevisions(dir: string, revisions: string[]) {
+  const out: Record<string, string | null> = {};
+  for (const r of revisions) out[r] = await git(dir, ["rev-parse", "--verify", "--quiet", r]).then((s) => s || null, () => null);
+  return out;
+}
+
+// jobIds dedupe only within a minute (retries and kb hand-offs use unique ids), so two jobs for one repo can reach the worker.
+const runIndexJob = oncePlusFollowUp((repoId: number) => indexJob(repoId));
+
 const worker = new Worker<{ repoId: number }>(
   "repo-index",
-  async (job) => {
-    const repo = await prisma.repo.findUnique({ where: { id: job.data.repoId }, include: { connections: { include: { connection: true } } } });
-    if (!repo) return;
-    await prisma.repo.update({ where: { id: repo.id }, data: { status: "SYNCING", error: null } });
-    const signal = AbortSignal.timeout(settings.repoIndexTimeoutMs);
-    try {
-      if (repo.kind === RepoKind.KNOWLEDGE) {
-        // generated locally: nothing to clone or fetch, just (re)index main
-        const dir = repoGitDir(repo.name);
-        await writeZoektGitConfig(dir, repo);
-        await indexRepo(repo.id, repo.name, dir, ["refs/heads/main"], signal, settings);
-        if (!(await prisma.repo.findUnique({ where: { id: repo.id }, select: { id: true } }))) {
-          removeShards(repo.id);
-          return;
-        }
-        await prisma.repo.update({ where: { id: repo.id }, data: { status: RepoStatus.INDEXED, defaultBranch: "main", branches: ["main"], lastIndexedAt: new Date() } });
-        console.log(`indexed ${repo.name}`);
-        return;
-      }
-      const meta = (repo.metadata ?? {}) as RepoMetadata;
-      const { path, isReadOnly } = repoPath(repo);
-      if (!isReadOnly) {
-        const creds = await credentialsFor(repo.external_codeHostType, repo.connections.map((c) => c.connection));
-        await cloneOrFetch(path, repo.cloneUrl, creds, signal, meta.trackedBranch);
-        if (meta.gitConfig) await upsertGitConfig(path, meta.gitConfig);
-      }
-      const dir = gitDirOf(path);
-      const { revisions, defaultBranch } = await pickRevisions(dir, meta);
-      await indexRepo(repo.id, repo.name, dir, revisions, signal, settings);
-      // The repo may have been dropped from config while we were indexing. Its row is gone, so
-      // cleanup will never find the shards we just wrote; do it here.
-      if (!(await prisma.repo.findUnique({ where: { id: repo.id }, select: { id: true } }))) {
-        removeShards(repo.id);
-        if (!isReadOnly) fs.rmSync(path, { recursive: true, force: true });
-        return;
-      }
-      const stats = await repoStats(dir);
-      await prisma.repo.update({
-        where: { id: repo.id },
-        data: {
-          status: "INDEXED",
-          // From the clone's HEAD: null for a detached HEAD.
-          defaultBranch: defaultBranch ?? null,
-          headCommit: stats.headCommit,
-          branches: stats.branches,
-          pushedAt: stats.pushedAt,
-          lastIndexedAt: new Date(),
-          // list_branches reports which branches search can see.
-          metadata: { ...meta, indexedRevisions: revisions } as object,
-        },
-      });
-      console.log(`indexed ${repo.name}`);
-      if (discussionSource) await discussionQueue.add("import", { repoId: repo.id }, { jobId: `discussions-${repo.id}` });
-    } catch (e) {
-      await prisma.repo.update({ where: { id: repo.id }, data: { status: "FAILED", error: String(e).slice(0, 2000) } }).catch(() => {});
-      throw e;
-    }
-  },
+  (job) => runIndexJob(job.data.repoId),
   { connection, concurrency: DEFAULT_SETTINGS.maxRepoIndexingJobConcurrency },
 );
+
+async function indexJob(repoId: number) {
+  const repo = await prisma.repo.findUnique({ where: { id: repoId }, include: { connections: { include: { connection: true } } } });
+  if (!repo) return;
+  // The stored fingerprint is read above and nulled now: a crash or failed index then forces a reindex next time.
+  const storedFingerprint = repo.indexFingerprint;
+  const storedShardCount = repo.indexShardCount;
+  await prisma.repo.update({ where: { id: repo.id }, data: { status: "SYNCING", error: null, indexFingerprint: null, indexShardCount: null } });
+  const signal = AbortSignal.timeout(settings.repoIndexTimeoutMs);
+  try {
+    if (repo.kind === RepoKind.KNOWLEDGE) {
+      // generated locally: nothing to clone or fetch, just (re)index main
+      const dir = repoGitDir(repo.name);
+      await writeZoektGitConfig(dir, repo);
+      await indexRepo(repo.id, repo.name, dir, ["refs/heads/main"], signal, settings);
+      if (!(await prisma.repo.findUnique({ where: { id: repo.id }, select: { id: true } }))) {
+        removeShards(repo.id);
+        return;
+      }
+      const now = new Date();
+      await prisma.repo.update({ where: { id: repo.id }, data: { status: RepoStatus.INDEXED, defaultBranch: "main", branches: ["main"], lastIndexedAt: now, lastSyncOutcome: "updated", lastSyncAt: now } });
+      console.log(`indexed ${repo.name}`);
+      return;
+    }
+    const meta = (repo.metadata ?? {}) as RepoMetadata;
+    const { path, isReadOnly } = repoPath(repo);
+    if (!isReadOnly) {
+      const creds = await credentialsFor(repo.external_codeHostType, repo.connections.map((c) => c.connection));
+      await cloneOrFetch(path, repo.cloneUrl, creds, signal, meta.trackedBranch);
+      if (meta.gitConfig) await upsertGitConfig(path, meta.gitConfig);
+    }
+    const dir = gitDirOf(path);
+    const { revisions, defaultBranch } = await pickRevisions(dir, meta);
+    const fingerprint = indexFingerprint({
+      revisions: await resolveRevisions(dir, revisions),
+      head: defaultBranch ?? null,
+      settings: { maxFileSize: settings.maxFileSize, maxTrigramCount: settings.maxTrigramCount, alwaysIndex: process.env.ALWAYS_INDEX_FILE_PATTERNS ?? "" },
+      repo,
+    });
+    const unchanged = shouldSkipIndex({ stored: storedFingerprint, current: fingerprint, shardCount: shardCount(repo.id), storedShardCount });
+    if (!unchanged) await indexRepo(repo.id, repo.name, dir, revisions, signal, settings);
+    // The repo may have been dropped from config while we were indexing. Its row is gone, so
+    // cleanup will never find the shards we just wrote; do it here.
+    if (!(await prisma.repo.findUnique({ where: { id: repo.id }, select: { id: true } }))) {
+      removeShards(repo.id);
+      if (!isReadOnly) fs.rmSync(path, { recursive: true, force: true });
+      return;
+    }
+    const stats = await repoStats(dir);
+    await prisma.repo.update({
+      where: { id: repo.id },
+      data: {
+        status: "INDEXED",
+        // From the clone's HEAD: null for a detached HEAD.
+        defaultBranch: defaultBranch ?? null,
+        headCommit: stats.headCommit,
+        branches: stats.branches,
+        pushedAt: stats.pushedAt,
+        lastIndexedAt: new Date(),
+        indexFingerprint: fingerprint,
+        indexShardCount: shardCount(repo.id),
+        lastSyncOutcome: unchanged ? "unchanged" : "updated",
+        lastSyncAt: new Date(),
+        // list_branches reports which branches search can see.
+        metadata: { ...meta, indexedRevisions: revisions } as object,
+      },
+    });
+    console.log(`${unchanged ? "unchanged" : "indexed"} ${repo.name}`);
+    if (discussionSource) await discussionQueue.add("import", { repoId: repo.id }, { jobId: `discussions-${repo.id}` });
+  } catch (e) {
+    await prisma.repo.update({ where: { id: repo.id }, data: { status: "FAILED", error: String(e).slice(0, 2000) } }).catch(() => {});
+    throw e;
+  }
+}
 worker.on("failed", (job, err) => console.error(`index job ${job?.id} failed: ${err.message}`));
 
 /** Reindex repos whose last index is older than reindexIntervalMs; resync connections past resyncConnectionIntervalMs. */
@@ -193,7 +225,7 @@ const claimRequests = coalesce(async () => {
   for (const name of await claimSyncRequests()) {
     claimed++;
     pendingConnections += 1;
-    await connQueue.add("sync", { name }, { jobId: `sync-${name}-${Date.now()}` });
+    await connQueue.add("sync", { name, manual: true }, { jobId: `sync-${name}-${Date.now()}` });
   }
   // a requested retry must not be deduped against the failed job of the same minute
   for (const repoId of await claimIndexRequests()) {

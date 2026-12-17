@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ChevronRight,
@@ -31,6 +31,7 @@ import { api } from "@/lib/api/client";
 import { generationAge } from "@/lib/format";
 import { usageLine } from "./agent-tools";
 import { useMinute } from "./use-minute";
+import { startPolling, startSync, stepSync, type PendingSync } from "./sync-notice";
 import { repoState } from "./repo-state";
 import { RepositoryTable } from "./components/repository-table";
 import { StatusFacts } from "./components/status-facts";
@@ -70,6 +71,25 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   const status = live ?? initialStatus;
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
+  const [pending, setPending] = useState<PendingSync | null>(null); // set by "Sync now", cleared once its notice shows
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!pending) return;
+    const step = stepSync(pending, status);
+    if (step.message) setNotice(step.message);
+    if (step.pending !== pending) setPending(step.pending);
+  }, [pending, status]);
+  const waiting = pending !== null;
+  // the last change signal can be lost while the stream stays up: look again, a bounded number of times
+  // refresh is recreated every render: held in a ref so the effect, and its tick count, restart only when a sync starts or ends
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  useEffect(() => (waiting ? startPolling(() => void refreshRef.current()) : undefined), [waiting]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(""), 8000);
+    return () => clearTimeout(timer);
+  }, [notice]);
   useMinute(); // re-renders each minute; the age itself reads the real clock
   if (statusError && !live)
     return (
@@ -95,10 +115,13 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   async function syncNow() {
     setBusy(true);
     setActionError("");
+    setNotice("");
+    setPending(startSync(status));
     try {
       await api.sync(product.id, { action: "retry" });
       await refresh();
     } catch (error) {
+      setPending(null);
       setActionError(
         error instanceof Error
           ? error.message
@@ -153,6 +176,9 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
           </span>
         </div>
       )}
+      <div role="status" aria-live="polite" className="col-span-12 empty:hidden">
+        {notice && <Notice>{notice}</Notice>}
+      </div>
       {actionError && (
         <Notice tone="err" className="col-span-12">
           {actionError}

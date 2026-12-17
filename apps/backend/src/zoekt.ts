@@ -90,3 +90,13 @@ export function removeShards(repoId: number) {
     if (f.startsWith(prefix)) fs.rmSync(path.join(env.indexDir, f), { force: true });
   }
 }
+
+/** Size of the repo's complete shard set (.00000.zoekt upward, no gap), or 0 when there is none, a gap, or an interrupted .tmp file. */
+export function shardCount(repoId: number, dir = env.indexDir) {
+  if (!fs.existsSync(dir)) return 0;
+  const prefix = shardPrefix(repoId) + "_v";
+  const files = fs.readdirSync(dir).filter((f) => f.startsWith(prefix));
+  if (files.some((f) => f.endsWith(".tmp"))) return 0;
+  const nums = new Set(files.map((f) => /\.(\d{5})\.zoekt$/.exec(f)?.[1]).filter((n) => n !== undefined).map(Number));
+  return [...nums].every((_, i) => nums.has(i)) ? nums.size : 0;
+}

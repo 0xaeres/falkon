@@ -80,6 +80,8 @@ export const statusSchema = z.object({
   knowledge: knowledgeStatusSchema.optional(),
   usage: usageStatusSchema.optional(),
   agentTools: agentToolsStatusSchema.optional(),
+  /** The newest finished sync round: `unchanged` when every repository ended with no new inputs; `at` is epoch ms. */
+  lastSync: z.object({ outcome: z.enum(["unchanged", "updated"]), at: z.number() }).nullable().optional(),
 });
 export const evidenceSchema = z.object({
   id: z.number().int().positive(),

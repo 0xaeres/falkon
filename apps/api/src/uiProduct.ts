@@ -14,6 +14,9 @@ export interface RepoFacts {
   lastIndexedAt: Date | null;
   indexRequestedAt: Date | null;
   createdAt: Date;
+  /** How the last finished index job ended ("unchanged" | "updated") and when. */
+  lastSyncOutcome?: string | null;
+  lastSyncAt?: Date | null;
   /** Knowledge base facts (D43), loaded with the repo: the commit last scanned, the exclusion flag, and the latest scan's status. */
   kbScannedCommit?: string | null;
   kbExcluded?: boolean;
@@ -117,6 +120,9 @@ export function deriveStatus(slug: string, all: RepoFacts[], connection: Connect
     current: ["Current", `Answers use ${generation} from the latest revision of all ${count(total)}.`],
     behind: ["", ""],
   }[scenario] as [string, string];
+  // Only a settled Product reports a finished sync: every repo has one, none still in flight or failed.
+  const settled = repos.length > 0 && !broken && inFlight === 0 && repos.every((r) => r.lastSyncAt);
+  const lastSync = settled ? { outcome: repos.every((r) => r.lastSyncOutcome === "unchanged") ? ("unchanged" as const) : ("updated" as const), at: Math.max(...repos.map((r) => r.lastSyncAt!.getTime())) } : null;
   // stage: connect, clone, index, ready-check, ready
   const stage = total === 0 ? 0 : indexed.length === total ? 4 : indexed.length > 0 ? 3 : repos.some((r) => r.headCommit) ? 2 : 1;
   return {
@@ -132,6 +138,7 @@ export function deriveStatus(slug: string, all: RepoFacts[], connection: Connect
     sync: broken ? "failed" : "current",
     gaps: [...failed.map((r) => ({ count: 1, title: "Repository failed to sync", detail: r.name })), ...skipped.map((r) => ({ count: 1, title: "Repository skipped", detail: r.name }))],
     scenario,
+    lastSync,
   };
 }
 
