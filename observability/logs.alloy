@@ -1,0 +1,77 @@
+discovery.docker "falkon" {
+  host             = "unix:///var/run/docker.sock"
+  refresh_interval = "10s"
+
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=" + sys.env("FALKON_COMPOSE_PROJECT")]
+  }
+}
+
+discovery.relabel "apps" {
+  targets = discovery.docker.falkon.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    regex         = "api|backend|ui"
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "apps" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.apps.output
+  forward_to = [loki.process.telemetry.receiver]
+}
+
+loki.process "telemetry" {
+  // The shared logger emits this envelope. Exclude application stdout outside that contract.
+  stage.json {
+    expressions = {
+      timestamp = "timestamp",
+      severity  = "severity",
+      event     = "event",
+    }
+    drop_malformed = true
+  }
+
+  stage.labels {
+    values = {
+      severity = "",
+      event    = "",
+    }
+  }
+
+  stage.match {
+    selector = "{service=~\".+\"} | severity !~ \"debug|info|warn|error\""
+    action   = "drop"
+  }
+
+  stage.match {
+    selector = "{service=~\".+\"} | event = \"\""
+    action   = "drop"
+  }
+
+  stage.label_drop {
+    values = ["event"]
+  }
+
+  stage.timestamp {
+    source = "timestamp"
+    format = "RFC3339Nano"
+    action_on_failure = "skip"
+  }
+
+  forward_to = [loki.write.falkon.receiver]
+}
+
+loki.write "falkon" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

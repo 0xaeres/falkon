@@ -1,0 +1,21 @@
+global:
+  scrape_interval: 15s
+  scrape_timeout: 5s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+scrape_configs:
+  - job_name: api
+    authorization:
+      type: Bearer
+      credentials_file: /run/secrets/falkon-admin-token
+    follow_redirects: false
+    static_configs:
+      - targets: ["api:3002"]
+  - job_name: backend
+    static_configs:
+      - targets: ["backend:@BACKEND_METRICS_PORT@"]
+  - job_name: observability
+    static_configs:
+      - targets: ["localhost:9090", "loki:3100", "tempo:3200", "otel-collector:8888"]
