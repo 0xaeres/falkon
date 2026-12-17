@@ -75,3 +75,7 @@ Built as two parallel parts on `loop/closed-beta-delta` and landed on `main` on 
 Known limit: if the build that was running at the click and the requested sync both finish between two status reads, no notice appears (needs a server run marker).
 
 Open, owner accepted merging first: no-op p95 latency against the baseline, and unchanged / changed-ref scenarios through the status UI with a Zoekt job count. The keep rule (zero index jobs on no-op, p95 improves) is not yet measured.
+
+## Slice 2 status (2026-12-17)
+
+Already on `main`: `dc3a9dc` (accounts and per-tester chats), `f8ebc34` (two-user browser smoke), `82e4482` (open registration), `c8be6a1` (capture notice). ADR 0001 section 4.5 and the glossary are amended. Rechecked on current `main`: typecheck clean, full tests pass with 0 failures. Postgres-dependent cases are skipped without `PROVENANCE_TEST_DATABASE_URL`, and the two-user browser smoke was not re-run. The merged Codex worktree and branch are removed.
