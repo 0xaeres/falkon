@@ -36,6 +36,15 @@ test("a token in the query of a removed path is not a credential", async () => {
   for (const method of METHODS) assert.equal((await send(method, `/products?token=${TOKEN}`, {})).status, 401, method);
 });
 
+test("the metrics scrape requires the admin bearer", async () => {
+  assert.equal((await send("GET", "/metrics", {})).status, 401);
+  assert.equal((await send("GET", `/metrics?token=${TOKEN}`, {})).status, 401);
+  const response = await send("GET", "/metrics");
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type")!, /^text\/plain/);
+  assert.match(await response.text(), /falkon_http_requests_total/);
+});
+
 test("/products/... is not routed to /ui: the removed paths and the /ui paths are separate", async () => {
   // /ui has no products listener here (no UiProductService given), and /products/... must not fall into it either way.
   assert.equal((await send("GET", "/products/core/threads")).status, 404);

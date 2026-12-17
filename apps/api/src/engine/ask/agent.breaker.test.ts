@@ -2,6 +2,8 @@
 import { test, after, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { scopeFor } from "@falkon/shared";
+import { configureChatMetrics, modelBreakerExposition } from "../../telemetry/chat";
+import { metrics } from "../../telemetry/runtime";
 import { createMessageStream } from "./agent";
 import { breaker, MAX_CONCURRENT, OPEN_MS } from "./breaker";
 import { chatName, MAX_NAMING } from "./chat";
@@ -43,14 +45,25 @@ function slotsFree() {
 }
 const until = async (cond: () => boolean) => { for (let i = 0; i < 150 && !cond(); i++) await new Promise((r) => setTimeout(r, 20)); assert(cond(), "condition not met in time"); };
 
-test("5 failing turns open the breaker: the sixth is refused 503 MODEL_UNAVAILABLE with retry-after and the model is not called", async () => {
+test("5 failing turns open the breaker: the sixth is refused 503 MODEL_UNAVAILABLE with retry-after and the model is not called", async (t) => {
+  configureChatMetrics([model()], breaker.allowsNaming);
+  const closedMetrics = modelBreakerExposition();
   fake.play([{ status: 503 }]);
   for (let i = 0; i < 5; i++) await run();
+  const openMetrics = modelBreakerExposition();
+  const errorMetrics = await metrics.metrics();
   const asked = fake.requests.length;
   const e = await refused();
   assert.deepEqual([e?.statusCode, e?.errorCode, e?.retryAfter], [503, "MODEL_UNAVAILABLE", Math.ceil(e!.retryAfter!)]);
   assert.ok(e!.retryAfter! >= 24 && e!.retryAfter! <= 36);
   assert.equal(fake.requests.length, asked, "a refused turn makes no model call");
+  await t.test("the breaker gauge reports closed and open", () => {
+    assert.match(closedMetrics, /falkon_breaker_open\{model="openai-compatible\/m"\} 0/);
+    assert.match(openMetrics, /falkon_breaker_open\{model="openai-compatible\/m"\} 1/);
+  });
+  await t.test("provider errors appear in the LLM error counter", () => {
+    assert.match(errorMetrics, /falkon_llm_errors_total\{model="openai-compatible\/m",outcome="provider_error"\} 5/);
+  });
 });
 
 test("a 503 from the provider (after the SDK's own retries) counts; a 401 never does", async () => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LiveAnswers } from "./liveAnswers";
+import { metrics } from "./telemetry/runtime";
 
 const enc = new TextEncoder();
 const text = async (r: Response | undefined) =>
@@ -19,6 +20,25 @@ function turn() {
   };
 }
 const tick = () => new Promise((r) => setTimeout(r, 10));
+
+test("a dropped live reader is counted and a resume replays the turn", async () => {
+  const live = new LiveAnswers();
+  const t = turn();
+  const first = (await live.start("private-thread", t.make))!;
+  t.push("one");
+  const reader = first.body!.getReader();
+  await reader.read();
+  await reader.cancel();
+  const resumed = (await live.read("private-thread"))!;
+  t.push("two");
+  t.end();
+  assert.equal(await resumed.text(), "onetwo");
+  const scrape = await metrics.metrics();
+  assert.match(scrape, /^# HELP falkon_chat_stream_drops_total .*disconnect and reader_timeout count per reader.*buffer_limit and stream_error count per turn\.$/m);
+  assert.match(scrape, /falkon_chat_stream_drops_total\{outcome="disconnect"\} 1/);
+  assert.match(scrape, /falkon_chat_stream_recoveries_total 1/);
+  assert.doesNotMatch(scrape, /private-thread/);
+});
 
 test("a make() that throws releases the thread: the error reaches the caller and a retry is not refused", async () => {
   const live = new LiveAnswers();

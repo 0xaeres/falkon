@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { generateText, type UIMessage } from "ai";
 import { prisma, type ChatVisibility } from "@falkon/db";
 import { gitRead, type Scope } from "@falkon/shared";
+import { configureChatMetrics, recordModelError } from "../../telemetry/chat";
 import { AskError } from "./errors";
 import { answerPart, sourcesOf, toPortableMarkdown } from "./answer";
 import { createMessageStream } from "./agent";
@@ -28,6 +29,7 @@ export { AskError };
 export async function pickModel(requested?: LanguageModelInfo): Promise<{ model: LanguageModelConfig; caps: AgentCaps }> {
   const { models, caps } = await modelsAndCaps();
   if (models.length === 0) throw new AskError(400, "INVALID_REQUEST_BODY", "No language models are configured. Please configure at least one language model.");
+  configureChatMetrics(models, breaker.allowsNaming);
   if (!requested) return { model: models[0]!, caps };
   const model = models.find((x) => modelKey(toInfo(x)) === modelKey(requested));
   if (!model) throw new AskError(400, "INVALID_REQUEST_BODY", `Language model '${requested.provider}/${requested.model}' is not configured.`);
@@ -62,7 +64,10 @@ export async function chatName(question: string, m: LanguageModelConfig, product
     return text;
   } catch (e) {
     if (stop?.aborted) return undefined;
-    if (countsAsFailure(e)) breaker.noted(m, false);
+    const timeout = e instanceof Error && e.name === "TimeoutError";
+    const providerError = countsAsFailure(e);
+    recordModelError(m, timeout ? "timeout" : providerError ? "provider_error" : "error");
+    if (providerError) breaker.noted(m, false);
     throw e;
   } finally {
     naming.set(id, (naming.get(id) ?? 1) - 1);

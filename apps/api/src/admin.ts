@@ -13,6 +13,9 @@ import { allowedHosts, restrict, sendJson } from "./http";
 import { ProductEvents, ProductEventsController } from "./events";
 import { KnowledgeController, KnowledgeService } from "./knowledge";
 import { SearchController, SearchService } from "./search";
+import { modelBreakerExposition } from "./telemetry/chat";
+import { instrumentHttp, isMetricsPath } from "./telemetry/http";
+import { logger, metrics } from "./telemetry/runtime";
 import { ThreadService, ThreadsController } from "./threads";
 import { UiProductService, UiProductsController } from "./ui";
 
@@ -64,8 +67,9 @@ function requireBearer(app: INestApplication, token: () => string, beta?: Return
     const presented = count === 1 && header.startsWith("Bearer ") ? header.slice(7) : "";
     // Both digests are always computed, so the work does not depend on how the header failed.
     // An unreadable or invalid expected token authorizes nobody; an empty one never matches, even an empty presented value.
-    if (beta && req.headers["x-falkon-ui-mode"] === "legacy") return sendJson(res, 403, { message: "UI configuration mismatch." });
-    if (beta && !count) return void beta(req, res, next);
+    const allowBeta = beta && !isMetricsPath(req.url);
+    if (allowBeta && req.headers["x-falkon-ui-mode"] === "legacy") return sendJson(res, 403, { message: "UI configuration mismatch." });
+    if (allowBeta && !count) return void beta(req, res, next);
     let expected = "";
     try { expected = token(); } catch { /* fail closed */ }
     if (!expected || !timingSafeEqual(sha256(presented), sha256(expected))) {
@@ -97,8 +101,19 @@ export async function createAdminApp(token: string | (() => string), env: Record
   })
   class AdminModule {}
   const app = await NestFactory.create(AdminModule, { bodyParser: false, logger: ["error", "warn"] });
+  instrumentHttp(app, true);
   restrict(app, ["GET", "POST", "PUT", "PATCH", "DELETE"], allowedHosts(env));
   requireBearer(app, typeof token === "string" ? () => token : token, betaAccess(env));
+  app.use(async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
+    if (req.method !== "GET" || !isMetricsPath(req.url)) return next();
+    try {
+      const body = (await metrics.metrics()) + "\n" + modelBreakerExposition();
+      res.writeHead(200, { "content-type": metrics.contentType }).end(body);
+    } catch {
+      logger.log("warn", "metrics.scrape_failed");
+      res.writeHead(503).end();
+    }
+  });
   return app;
 }
 
@@ -110,6 +125,6 @@ export async function startAdmin(env: Record<string, string | undefined> = proce
   const admin = await createAdminApp(token, env, connections, ui, threads, searches, knowledge, events);
   admin.enableShutdownHooks();
   await admin.listen(port, host);
-  console.log(`api admin listening on ${host}:${port}`);
+  logger.log("info", "admin.listening", { host, port });
   return admin;
 }

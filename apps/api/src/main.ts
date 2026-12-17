@@ -12,6 +12,7 @@ import { KnowledgeService } from "./knowledge";
 import { SearchService } from "./search";
 import { ProductEvents } from "./events";
 import { ThreadService } from "./threads";
+import { logger } from "./telemetry/runtime";
 import { UiProductService } from "./ui";
 
 // An AUTH_MODE other than none or apiKey throws here: the service refuses to start.
@@ -27,7 +28,7 @@ const port = Number(process.env.API_PORT ?? 3001);
 const app = await createApp(registry, { post: handleMcpPost, delete: handleMcpDelete }, { policy });
 app.enableShutdownHooks();
 await app.listen(port, host);
-console.log(`api listening on ${host}:${port} (AUTH_MODE=${process.env.AUTH_MODE ?? "none"})`);
+logger.log("info", "api.listening", { host, port });
 
 const connections = new ConnectionService(prisma);
 const ui = new UiProductService(prisma, connections, Date.now, undefined, signals, meter.store);
