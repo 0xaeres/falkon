@@ -6,6 +6,7 @@ import { allowedHosts, restrict, sendJson } from "./http";
 import { LangfuseShutdown } from "./telemetry/langfuse";
 import { isProductName, PRODUCT_REGISTRY, type ProductRegistry } from "./product";
 import { SessionBindings, type SessionBinding } from "./sessions";
+import { instrumentHttp } from "./telemetry/http";
 import { sendWebResponse, toWebRequest } from "./webAdapter";
 
 /** The existing MCP runners (`handleMcpPost`, `handleMcpDelete` in the web package), injected so tests can fake them. */
@@ -112,6 +113,7 @@ export async function createApp(registry: Pick<ProductRegistry, "find">, mcp: Mc
   class AppModule {}
   // The MCP transport reads the raw request itself.
   const app = await NestFactory.create(AppModule, { bodyParser: false, logger: ["error", "warn"] });
+  instrumentHttp(app);
   restrict(app, ["GET", "POST", "DELETE"], allowedHosts(opts.env ?? process.env));
   return app;
 }

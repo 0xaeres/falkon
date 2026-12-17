@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { scopeFor } from "@falkon/shared";
+import { metrics } from "../../telemetry/runtime";
 import { createMessageStream } from "./agent";
 import { breaker } from "./breaker";
 import { fakeOpenAi } from "./fakeOpenAi";
@@ -20,6 +21,7 @@ test("without postProcess the stream carries no extra parts", async () => {
   try {
     let saved: unknown[] = [];
     const out = await chunks(await createMessageStream({ audience: "human", messages: [user], selectedRepos: [], scope: scopeFor(["*"]), model: model(fake.url), permit: breaker.admit(model(fake.url)), onFinish: (m) => void (saved = m) }));
+    assert.match(await metrics.metrics(), /falkon_chat_first_chunk_seconds_count 1/);
     assert.deepEqual(out.filter((c) => c.type.startsWith("data-")), []);
     assert.equal(out.at(-1)!.type, "finish");
     assert.equal((saved.at(-1) as { parts: { type: string }[] }).parts.some((p) => p.type.startsWith("data-")), false);
@@ -38,6 +40,9 @@ test("postProcess gets the final text, sources and step-cap flag, and its parts 
         postProcess: async (ctx) => ((seen = ctx), [{ type: "data-evidence", data: { n: 1 } }, { type: "data-answer", data: { ok: true } }]),
       }),
     );
+    const scrape = await metrics.metrics();
+    assert.match(scrape, /falkon_tool_calls_total 1/);
+    assert.match(scrape, /falkon_tool_errors_total 1/);
     assert.deepEqual(seen, { text: "<!--answer-->\nfinal words", sources: [], stepCapHit: false, toolCalls: 1 });
     const types = out.map((c) => c.type);
     const finish = types.indexOf("finish");
