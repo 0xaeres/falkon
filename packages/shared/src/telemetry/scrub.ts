@@ -12,6 +12,8 @@ const bearer = /\bBearer\s+[A-Za-z0-9._~+\/=-]+/gi;
 const basic = /\bBasic\s+[A-Za-z0-9+/]+=*/gi;
 const jwt = /\beyJ[\w-]+\.[\w-]+\.[\w-]*(?:\.[\w-]+){0,2}/g;
 const apiKeys = /\b(?:sk-|sk_live_|sk_test_|ghp_|gho_|github_pat_|xox[bap]-)[\w-]+/gi;
+// An unterminated block (cut by a limit) is redacted to the end of the text.
+const privateKey = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g;
 const awsKey = /\bAKIA[0-9A-Z]{16}\b/g;
 const urlCredentials = /(:\/\/)[^/\s?#@]+@/g;
 
@@ -25,6 +27,7 @@ export function createTelemetryScrubber(secrets: readonly string[] = []) {
     // Read far enough past the cap to catch explicit secrets that straddle it.
     const prefix = value.slice(0, MAX_STRING_BYTES + (explicit[0]?.length ?? 0));
     let cleaned = prefix
+      .replace(privateKey, REDACTED)
       .replace(jsonScalars, (match, prefix: string, key: string) => {
         const name = key.includes("\\") ? JSON.parse(key) : key.slice(1, -1);
         return sensitiveKey.test(name) ? prefix + '"' + REDACTED + '"' : match;

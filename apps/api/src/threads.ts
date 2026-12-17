@@ -7,6 +7,7 @@ import { chatMessageRequestSchema, messagesToAnswers, type ChatMessageLike, type
 import type { Prisma, PrismaClient } from "@falkon/db";
 import { memorySignals, noneAccessPolicy, scopeFor, type Signals } from "@falkon/shared";
 import { threadOwner } from "./beta";
+import { captureBetaTurn } from "./telemetry/langfuse";
 import { pruneDiagrams } from "./diagramPrune";
 import { AskError } from "./engine/ask/errors";
 import { sendJson } from "./http";
@@ -118,6 +119,8 @@ export class ThreadService {
       },
       onFinish: async (messages, name) => {
         // A stopped turn keeps only the question (stored above); the next turn goes on from it.
+        // Langfuse capture (beta turns only, stopped ones too; fails open, never awaited).
+        captureBetaTurn({ owner, threadId: id, input: input.text, messages, stopped: signal.aborted });
         if (signal.aborted) return;
         // The thread may have been deleted while the turn ran (the UI's cleanup): nothing to store then.
         await this.db.chat.update({ where: { id }, data: { messages: messages as object[], productId: slug, ...(name ? { name } : {}) } }).catch((e: { code?: string }) => {

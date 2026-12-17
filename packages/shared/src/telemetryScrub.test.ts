@@ -149,3 +149,9 @@ test("serializes dates and bounded scrubbed Map and Set entries", () => {
     assert.ok(scrubbed.length > 0 && scrubbed.length <= 255);
   }
 });
+
+test("scrubs standalone PEM private key blocks, including an unterminated one", () => {
+  const pem = "-----BEGIN RSA PRIVATE KEY-----\nMIIfakeKEYbody\nmore\n-----END RSA PRIVATE KEY-----";
+  assert.equal(scrubTelemetry(`before ${pem} after`), "before [REDACTED] after");
+  assert.equal(scrubTelemetry("x -----BEGIN PRIVATE KEY-----\nMIIfake"), "x [REDACTED]");
+});
