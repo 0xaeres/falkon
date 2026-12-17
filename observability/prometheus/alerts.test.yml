@@ -4,13 +4,13 @@ evaluation_interval: 15s
 tests:
   - interval: 15s
     input_series:
-      - series: 'falkon_http_requests_total{service="api",route="/chat",outcome="2xx"}'
+      - series: 'falkon_http_requests_total{service="api",route="/chat",outcome="success"}'
         values: '0+9x40'
-      - series: 'falkon_http_requests_total{service="api",route="/chat",outcome="5xx"}'
+      - series: 'falkon_http_requests_total{service="api",route="/chat",outcome="server_error"}'
         values: '0+1x40'
-      - series: 'falkon_http_requests_total{service="api",route="/search",outcome="2xx"}'
+      - series: 'falkon_http_requests_total{service="api",route="/search",outcome="success"}'
         values: '0+99x40'
-      - series: 'falkon_http_requests_total{service="api",route="/search",outcome="5xx"}'
+      - series: 'falkon_http_requests_total{service="api",route="/search",outcome="server_error"}'
         values: '0+1x40'
     alert_rule_test:
       - eval_time: 4m

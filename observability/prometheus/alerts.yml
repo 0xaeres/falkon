@@ -3,13 +3,13 @@ groups:
     rules:
       - alert: FalkonHighHTTP5xxRate
         expr: |
-          sum by (service, route) (rate(falkon_http_requests_total{outcome=~"5xx|5[0-9]{2}"}[5m]))
+          sum by (service, route) (rate(falkon_http_requests_total{outcome="server_error"}[5m]))
           / sum by (service, route) (rate(falkon_http_requests_total[5m])) > 0.05
         for: 5m
         annotations:
           summary: "More than 5% HTTP 5xx responses on {{ $labels.service }} {{ $labels.route }}"
       - alert: FalkonIndexingStalled
-        expr: falkon_queue_oldest_job_age_seconds{component=~"index|indexing|repo[-_]index|"} > 600
+        expr: falkon_queue_oldest_job_age_seconds{component="repo-index"} > 600
         for: 5m
         annotations:
           summary: "Oldest indexing job has been queued for more than 10 minutes"
@@ -18,3 +18,21 @@ groups:
         for: 2m
         annotations:
           summary: "Prometheus cannot scrape {{ $labels.instance }}"
+      - alert: FalkonLlmErrors
+        expr: sum by (service, model) (rate(falkon_llm_errors_total[5m])) > 0.05
+        for: 5m
+        annotations:
+          summary: "Sustained model errors on {{ $labels.model }}"
+      - alert: FalkonModelBreakerOpen
+        expr: max by (service, model) (falkon_breaker_open) == 1
+        for: 2m
+        annotations:
+          summary: "Circuit breaker open for {{ $labels.model }}"
+      - alert: FalkonIndexingFailures
+        expr: sum by (service) (increase(falkon_index_failures_total[15m])) > 3
+        annotations:
+          summary: "Repeated indexing failures on {{ $labels.service }}"
+      - alert: FalkonKbScanFailures
+        expr: sum by (service) (increase(falkon_kb_scan_failures_total[30m])) > 3
+        annotations:
+          summary: "Repeated knowledge-base scan failures on {{ $labels.service }}"
