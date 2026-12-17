@@ -67,3 +67,11 @@ The user approved merging the baseline and starting private beta accounts. The a
 Built as three parallel parts on `loop/closed-beta-sse` (tip `02d2345`): Ask provider deadlines and title permit, knowledge-base client under a shared breaker, and live-stream recovery with ADR amendments. Audit: `slice3-audit.md`. Codex `gpt-6-sol` review: first pass found three blocking defects, all fixed, second pass approved. Full suite green (1052 pass, 0 fail, 38 skipped for missing Postgres env). Subagent tokens about 520,000. Awaiting digest approval; not merged.
 
 Slice 3 landed on `main` on 2026-12-12 (approved by the owner). Owner note: a knowledge-base generation failure must never block Falkon's main flow. Checked: scans run on their own `kb-scan` queue, a failed or breaker-open scan ends as a FAILED row with only a log line, and search, indexing and chat do not wait on it. Carry into slice 5: add a metric for KB scan failures so they are visible without blocking anything. Not pushed.
+
+## Slice 4 result (2026-12-17)
+
+Built as two parallel parts on `loop/closed-beta-delta` and landed on `main` on the owner's approval (not pushed). A repo index job now skips Zoekt when a fingerprint of the indexing inputs matches and the complete shard set matches the stored `indexShardCount`; "Sync now" fetches and checks every repo of the Product; status carries `lastSync`; the Status page shows one notice and polls up to 12 times while it is pending. Codex `gpt-6.1-sol` reviewed three times (5, then 4, then 2 findings, all fixed except the limit below). Typecheck, full tests and `sh scripts/ops-smoke.sh` pass. Subagent tokens about 360,000.
+
+Known limit: if the build that was running at the click and the requested sync both finish between two status reads, no notice appears (needs a server run marker).
+
+Open, owner accepted merging first: no-op p95 latency against the baseline, and unchanged / changed-ref scenarios through the status UI with a Zoekt job count. The keep rule (zero index jobs on no-op, p95 improves) is not yet measured.
