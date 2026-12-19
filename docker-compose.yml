@@ -192,6 +192,7 @@ services:
       REDIS_HOST: langfuse-redis
       REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:-}
       LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
       LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
       LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
       LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_MINIO_USER:-}
@@ -207,6 +208,8 @@ services:
       <<: *langfuse-environment
       NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-}
       AUTH_DISABLE_SIGNUP: ${LANGFUSE_AUTH_DISABLE_SIGNUP:-false}
+      # The container sits on two networks; without this Next binds one address and the published port cannot reach it.
+      HOSTNAME: 0.0.0.0
 
   langfuse-postgres:
     image: postgres:17-alpine
