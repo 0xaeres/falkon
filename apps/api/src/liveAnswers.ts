@@ -1,3 +1,7 @@
+import { AsyncResource } from "node:async_hooks";
+import { streamDrops, streamRecoveries } from "./telemetry/chat";
+import { logger } from "./telemetry/runtime";
+
 // Answers being written (S21), kept apart from the request that started them: the turn runs to its end whoever is
 // reading, a client that lost its connection reads it again from the first chunk, and only an explicit Stop ends it early.
 // In memory: the turn runs in this process, so a buffer here lives exactly as long as the turn can.
@@ -23,6 +27,7 @@ type Live = {
   stop: AbortController;
   headers?: Headers;
   ready: Promise<void>;
+  recovered: () => void;
 };
 
 // A transport-level failure: the client sees the connection break, not a finished answer, and its watchdog resumes.
@@ -54,6 +59,7 @@ export class LiveAnswers {
       wake: new Set(),
       stop,
       ready: Promise.resolve(),
+      recovered: AsyncResource.bind(() => logger.log("info", "chat.stream_recovered")),
     };
     this.live.set(id, entry);
     let response: Response;
@@ -71,11 +77,11 @@ export class LiveAnswers {
     }
     entry.headers = response.headers;
     void this.drain(id, entry, response.body!);
-    return this.read(id);
+    return this.read(id, false);
   }
 
   /** The running turn on `id` from its first chunk, or undefined when none runs. */
-  async read(id: string): Promise<Response | undefined> {
+  async read(id: string, resume = true): Promise<Response | undefined> {
     const entry = this.live.get(id);
     await entry?.ready;
     if (!entry?.headers) return undefined;
@@ -84,6 +90,10 @@ export class LiveAnswers {
         { error: "Too many readers on this answer. Try again." },
         { status: 429, headers: { "retry-after": "5" } },
       );
+    if (resume) {
+      streamRecoveries.inc();
+      entry.recovered();
+    }
     entry.readers++;
     let next = 0;
     let waiting: (() => void) | undefined;
@@ -103,6 +113,7 @@ export class LiveAnswers {
     const body = new ReadableStream<Uint8Array>({
       start: (controller) => {
         timer = setTimeout(() => {
+          streamDrops.inc({ outcome: "reader_timeout" });
           release();
           controller.error(interrupted());
         }, this.limits.readerMs);
@@ -120,7 +131,10 @@ export class LiveAnswers {
           else controller.close();
         }
       },
-      cancel: release,
+      cancel: () => {
+        if (!closed && (!entry.done || next < entry.chunks.length)) streamDrops.inc({ outcome: "disconnect" });
+        release();
+      },
     });
     return new Response(body, { headers: entry.headers });
   }
@@ -142,14 +156,16 @@ export class LiveAnswers {
         entry.bytes += r.value.byteLength;
         this.notify(entry);
         if (entry.bytes > this.limits.maxBytes) {
+          streamDrops.inc({ outcome: "buffer_limit" });
           entry.failed = true;
           entry.stop.abort();
           break;
         }
       }
-    } catch (e) {
+    } catch {
       entry.failed = true;
-      console.error("[chat]", e);
+      streamDrops.inc({ outcome: "stream_error" });
+      logger.log("error", "chat.stream_failed");
     } finally {
       void reader.cancel().catch(() => undefined);
       entry.done = true;

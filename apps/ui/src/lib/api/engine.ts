@@ -51,11 +51,16 @@ export async function forward(
   let res: Response;
   try {
     const headers = new Headers({ "content-type": "application/json" });
-    if (process.env.FALKON_BETA_PRODUCT !== undefined) {
-      headers.set("x-falkon-beta-product", process.env.FALKON_BETA_PRODUCT);
-      const incoming = await requestHeaders();
+    const betaProduct = process.env.FALKON_BETA_PRODUCT;
+    const incoming = await Promise.resolve().then(requestHeaders).catch((error: unknown) => {
+      if (betaProduct !== undefined || !String(error).includes("outside a request scope")) throw error;
+    });
+    const traceparent = incoming?.get("traceparent");
+    if (traceparent) headers.set("traceparent", traceparent);
+    if (betaProduct !== undefined) {
+      headers.set("x-falkon-beta-product", betaProduct);
       for (const name of ["cookie", "origin", "sec-fetch-site"]) {
-        const value = incoming.get(name);
+        const value = incoming?.get(name);
         if (value) headers.set(name, value);
       }
     } else {

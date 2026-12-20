@@ -449,6 +449,36 @@ On the `api` service, seven more tools are on by default and read git history fr
 
 Enable it with `knowledgeBase.enabled` (on by default) and set the `LLM_*` variables. Without a model, Falkon logs `knowledge base skipped: no model configured` once and records no scan.
 
+## Observability
+
+The optional `observability` Compose profile runs a self-hosted Langfuse v3 deployment (dedicated Postgres, Redis, ClickHouse and MinIO), an OpenTelemetry collector and Tempo. Langfuse holds the beta chat turns for evaluation review; Tempo holds operational traces. Published ports bind to host loopback. The regular `docker compose up` is unchanged.
+
+Errors and warnings need no extra service: every Falkon service writes one JSON log line per event to stdout, and the metrics are plain text at `/metrics`.
+
+- `scripts/obs-errors.sh [since] [service...]` lists warnings and errors from the logs (time, severity, service, event, trace id). Needs `jq`.
+- `scripts/obs-trace.sh <traceId>` prints that trace from Tempo.
+- API metrics: `curl -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:3002/metrics`. Backend metrics, when `BACKEND_METRICS_PORT` is set: `docker compose exec backend wget -qO- http://127.0.0.1:$BACKEND_METRICS_PORT/metrics`.
+
+Export secrets from your deployment's secret store before starting the profile. Use independent random values, such as `openssl rand -hex 32`.
+
+| Variables | Purpose |
+| --- | --- |
+| `LANGFUSE_NEXTAUTH_SECRET`, `LANGFUSE_SALT`, `LANGFUSE_ENCRYPTION_KEY` | Langfuse session, API key hashing and encryption secrets. The encryption key must be 64 hexadecimal characters |
+| `LANGFUSE_POSTGRES_PASSWORD`, `LANGFUSE_REDIS_PASSWORD`, `LANGFUSE_CLICKHOUSE_PASSWORD` | Langfuse datastore passwords. Use a URL-safe value such as hex for Postgres |
+| `LANGFUSE_MINIO_USER`, `LANGFUSE_MINIO_PASSWORD` | MinIO root credentials for Langfuse event storage |
+
+```bash
+export BACKEND_METRICS_PORT=9464
+obs() {
+  docker compose -f docker-compose.yml -f observability/compose.yml --profile observability "$@"
+}
+obs up -d --build
+```
+
+The override defaults `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the collector's HTTP trace URL, `http://otel-collector:4318/v1/traces`.
+
+Open Langfuse at <http://127.0.0.1:3004>, create the internal project and its API key pair (Langfuse is free and runs locally; these keys are made inside your own instance). Falkon reads `LANGFUSE_HOST` (defaults to `http://langfuse-web:3000` inside Compose), `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Export the keys in the same shell and run `obs up -d api` to apply them. Set `LANGFUSE_AUTH_DISABLE_SIGNUP=true` and run `obs up -d langfuse-web` after creating the operator accounts. Keep captures confined to the approved internal project. To print the staging incident drill, run `scripts/obs-drill.sh`.
+
 ## Security
 
 - **Localhost by default.** The engine binds `127.0.0.1` unless you change `API_HOST` or `API_ADMIN_HOST`. With `AUTH_MODE=none`, any process that can reach the port can read every Product. Use `AUTH_MODE=apiKey` before you expose either listener.

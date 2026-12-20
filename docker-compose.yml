@@ -97,6 +97,127 @@ services:
     depends_on: [api]
     ports: ["127.0.0.1:3100:3000"]
 
+
+
+
+  tempo:
+    image: grafana/tempo:2.8.2
+    profiles: [observability]
+    command: ["-config.file=/etc/tempo/falkon.yml"]
+    volumes:
+      - "./observability/tempo.yml:/etc/tempo/falkon.yml:ro"
+      - tempo-data:/var/tempo
+
+  otel-collector:
+    image: otel/opentelemetry-collector:0.127.0
+    profiles: [observability]
+    command: ["--config=/etc/otelcol/falkon.yml"]
+    ports: ["127.0.0.1:4318:4318"]
+    volumes: ["./observability/collector.yml:/etc/otelcol/falkon.yml:ro"]
+
+
+  langfuse-worker:
+    image: langfuse/langfuse-worker:3.155.0
+    profiles: [observability]
+    networks: [langfuse-data]
+    depends_on: &langfuse-dependencies
+      langfuse-postgres: { condition: service_healthy }
+      langfuse-redis: { condition: service_healthy }
+      langfuse-clickhouse: { condition: service_healthy }
+      langfuse-minio: { condition: service_healthy }
+    environment: &langfuse-environment
+      NEXTAUTH_URL: http://127.0.0.1:3004
+      DATABASE_URL: postgresql://langfuse:${LANGFUSE_POSTGRES_PASSWORD:-}@langfuse-postgres:5432/langfuse
+      SALT: ${LANGFUSE_SALT:-}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-}
+      TELEMETRY_ENABLED: "false"
+      CLICKHOUSE_URL: http://langfuse-clickhouse:8123
+      CLICKHOUSE_MIGRATION_URL: clickhouse://langfuse-clickhouse:9000
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-}
+      CLICKHOUSE_CLUSTER_ENABLED: "false"
+      REDIS_HOST: langfuse-redis
+      REDIS_AUTH: ${LANGFUSE_REDIS_PASSWORD:-}
+      LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+      LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+      LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://langfuse-minio:9000
+      LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: "true"
+      LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${LANGFUSE_MINIO_USER:-}
+      LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${LANGFUSE_MINIO_PASSWORD:-}
+
+  langfuse-web:
+    image: langfuse/langfuse:3.155.0
+    profiles: [observability]
+    networks: [default, langfuse-data]
+    ports: ["127.0.0.1:3004:3000"]
+    depends_on: *langfuse-dependencies
+    environment:
+      <<: *langfuse-environment
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:-}
+      AUTH_DISABLE_SIGNUP: ${LANGFUSE_AUTH_DISABLE_SIGNUP:-false}
+      # The container sits on two networks; without this Next binds one address and the published port cannot reach it.
+      HOSTNAME: 0.0.0.0
+
+  langfuse-postgres:
+    image: postgres:17-alpine
+    profiles: [observability]
+    networks: [langfuse-data]
+    environment:
+      POSTGRES_USER: langfuse
+      POSTGRES_DB: langfuse
+      POSTGRES_PASSWORD: ${LANGFUSE_POSTGRES_PASSWORD:-}
+    healthcheck: { test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "langfuse"], interval: 5s, timeout: 3s, retries: 20 }
+    volumes: [langfuse-postgres-data:/var/lib/postgresql/data]
+
+  langfuse-redis:
+    image: redis:7-alpine
+    profiles: [observability]
+    networks: [langfuse-data]
+    environment:
+      REDISCLI_AUTH: ${LANGFUSE_REDIS_PASSWORD:-}
+    command: ["sh", "-ec", 'exec redis-server --requirepass "$${REDISCLI_AUTH:?Set LANGFUSE_REDIS_PASSWORD}" --maxmemory-policy noeviction']
+    healthcheck: { test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"], interval: 5s, timeout: 3s, retries: 20 }
+    volumes: [langfuse-redis-data:/data]
+
+  langfuse-clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    profiles: [observability]
+    networks: [langfuse-data]
+    environment:
+      CLICKHOUSE_USER: langfuse
+      CLICKHOUSE_PASSWORD: ${LANGFUSE_CLICKHOUSE_PASSWORD:-}
+    healthcheck: { test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8123/ping"], interval: 5s, timeout: 3s, retries: 20 }
+    volumes: [langfuse-clickhouse-data:/var/lib/clickhouse]
+
+  langfuse-minio:
+    image: cgr.dev/chainguard/minio@sha256:3614fc2e165a6ac257b6481a0ce244522e3caeff331dae97ce80620cf1720486
+    profiles: [observability]
+    networks: [langfuse-data]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        : "$${MINIO_ROOT_USER:?Set LANGFUSE_MINIO_USER}" "$${MINIO_ROOT_PASSWORD:?Set LANGFUSE_MINIO_PASSWORD}"
+        mkdir -p /data/langfuse
+        exec minio server --address ":9000" /data
+    environment:
+      MINIO_ROOT_USER: ${LANGFUSE_MINIO_USER:-}
+      MINIO_ROOT_PASSWORD: ${LANGFUSE_MINIO_PASSWORD:-}
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    volumes: [langfuse-minio-data:/data]
+
+networks:
+  langfuse-data:
+    internal: true
+
 volumes:
   pgdata:
   data:
+  tempo-data:
+  langfuse-postgres-data:
+  langfuse-redis-data:
+  langfuse-clickhouse-data:
+  langfuse-minio-data:

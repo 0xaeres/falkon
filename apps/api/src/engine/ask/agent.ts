@@ -1,5 +1,6 @@
 import { createUIMessageStream, jsonSchema, NoSuchToolError, streamText, tool, type ModelMessage, type StepResult, type UIMessageChunk, type ToolSet, type UIMessage } from "ai";
 import { gitRead, gitToolDefinitions, gitToolNames, historyToolDefinitions, historyToolNames, toolDefinitions, toolJsonSchema, toolNames, type AnyToolDefinition, type Scope, type ToolSource } from "@falkon/shared";
+import { firstChunk, recordModelError, toolCalls, toolErrors } from "../../telemetry/chat";
 import { toolDeps } from "../tools";
 import { familyOn } from "../toolFamily";
 import { answerPart } from "./answer";
@@ -98,9 +99,15 @@ export function agentTools(scope: Scope, selectedRepos: string[], onSource: (s: 
           }),
           needsApproval: !d.isReadOnly,
           execute: async (args) => {
-            const r = await d.execute(args, { deps: toolDeps, scope, selectedRepos });
-            r.sources?.forEach(onSource);
-            return r;
+            toolCalls.inc();
+            try {
+              const r = await d.execute(args, { deps: toolDeps, scope, selectedRepos });
+              r.sources?.forEach(onSource);
+              return r;
+            } catch (error) {
+              toolErrors.inc();
+              throw error;
+            }
           },
           // The model sees only the text; sources go to the UI as data parts.
           toModelOutput: ({ output }) => ({ type: "content", value: [{ type: "text", text: modelText(output, name) }] }),
@@ -195,7 +202,11 @@ interface Turn {
 }
 
 async function streamFor(o: Turn, permit: Permit) {
-  const { model, temperature } = await aiModel(o.model);
+  const startedAt = performance.now();
+  const { model, temperature } = await aiModel(o.model).catch((error: unknown) => {
+    recordModelError(o.model, "error");
+    throw error;
+  });
   const repos = [...o.selectedRepos].sort((a, b) => a.localeCompare(b));
   const query = o.messages.findLast((m) => m.role === "user")?.parts.map((p) => (p.type === "text" ? p.text : "")).join(" ");
   // History tools and recipes go with the whole conversation's user text (not only the last message), so a follow-up in a history chat keeps them.
@@ -217,6 +228,7 @@ async function streamFor(o: Turn, permit: Permit) {
         const sources: ToolSource[] = [];
         const steps: StepRecord[] = [];
         let errored = false;
+        let seenChunk = false;
         // Anthropic caches only what is marked (D232); OpenAI-style providers cache by themselves and get no marker.
         const cached = o.model.provider === "anthropic";
         const result = streamText({
@@ -243,6 +255,11 @@ async function streamFor(o: Turn, permit: Permit) {
             }
             return null;
           },
+          onChunk: () => {
+            if (seenChunk) return;
+            seenChunk = true;
+            firstChunk.observe({}, (performance.now() - startedAt) / 1000);
+          },
           onStepFinish: (step) => {
             const r = stepRecord(step);
             steps.push(r);
@@ -252,11 +269,15 @@ async function streamFor(o: Turn, permit: Permit) {
           // The SDK's own idle or total deadline aborts the run (not an error event); our signal is clear then, so it is the model's failure.
           onAbort: () => {
             if (signal.aborted) return;
+            if (!errored) recordModelError(o.model, "timeout");
             errored = true;
             permit.failure();
           },
           onError: ({ error }) => {
-            console.error("[ask]", error);
+            if (!signal.aborted && !errored) {
+              const outcome = deadlineHit(error, signal) ? "timeout" : countsAsFailure(error) ? "provider_error" : "error";
+              recordModelError(o.model, outcome);
+            }
             errored = true;
             // A user Stop is neither; a client error (bad key, bad request) is not the model's failure.
             if (!signal.aborted && countsAsFailure(error)) permit.failure();

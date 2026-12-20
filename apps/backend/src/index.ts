@@ -17,6 +17,8 @@ import { importDiscussions, snapshotSource } from "./discussions";
 import { discussionConnection, planDiscussionSync, runDiscussionJob } from "./discussionSchedule";
 import { githubSource, githubTransport } from "./githubDiscussions";
 import { announceJobs, coalesce } from "./requests";
+import { startMetricsListener } from "./queueMetrics";
+import { indexingFailures, jobData, logger, runKnowledgeJob, syncOutcomes, traceJob, tracing } from "./telemetry";
 
 const connection = new Redis(env.redisUrl, { maxRetriesPerRequest: null });
 // Pings to and from the api (D155): `changed` out after jobs and claims, `request` in when the api wrote a row to claim.
@@ -52,23 +54,25 @@ const indexQueue = new Queue<{ repoId: number }>("repo-index", {
 
 const enqueueIndex = (repoId: number) =>
   // jobId dedupes: a repo already waiting is not queued twice
-  indexQueue.add("index", { repoId }, { jobId: `index-${repoId}-${Math.floor(Date.now() / 60_000)}` });
+  indexQueue.add("index", jobData({ repoId }), { jobId: `index-${repoId}-${Math.floor(Date.now() / 60_000)}` });
 
 let pendingConnections = 0;
 const connWorker = new Worker<{ name: string; manual?: boolean }>(
-  "connection-sync",
-  async (job) => {
-    const ids = await syncConnection(job.data.name);
+  connQueue.name,
+  traceJob<{ name: string; manual?: boolean }, void>(connQueue.name, async (job) => {
+    const ids = await syncConnection(job.data.name).catch((error: unknown) => {
+      syncOutcomes.inc({ outcome: "failed" });
+      throw error;
+    });
     // New repos index right away; known ones wait for the reindex schedule, unless the user asked for this sync.
     const fresh = job.data.manual ? ids.map((id) => ({ id })) : await prisma.repo.findMany({ where: { id: { in: ids }, lastIndexedAt: null }, select: { id: true } });
     // SYNCING at enqueue time keeps the status "in flight" until every repo of the round has finished.
     if (job.data.manual) await prisma.repo.updateMany({ where: { id: { in: ids }, kind: RepoKind.CODE }, data: { status: RepoStatus.SYNCING } });
     // a manual round must not dedupe against a same-minute job that already finished, or its repos would stay SYNCING
-    for (const r of fresh) await (job.data.manual ? indexQueue.add("index", { repoId: r.id }, { jobId: `index-${r.id}-manual-${Date.now()}` }) : enqueueIndex(r.id));
-  },
+    for (const r of fresh) await (job.data.manual ? indexQueue.add("index", jobData({ repoId: r.id }), { jobId: `index-${r.id}-manual-${Date.now()}` }) : enqueueIndex(r.id));
+  }),
   { connection, concurrency: DEFAULT_SETTINGS.maxConnectionSyncJobConcurrency },
 );
-connWorker.on("failed", (job, err) => console.error(`connection ${job?.data.name} sync failed: ${err.message}`));
 connWorker.on("completed", () => afterConnectionJob());
 connWorker.on("failed", () => afterConnectionJob());
 
@@ -93,7 +97,7 @@ async function syncAllConnections() {
     return afterConnectionJob();
   }
   pendingConnections += names.length;
-  for (const name of names) await connQueue.add("sync", { name }, { jobId: `sync-${name}-${Date.now()}` });
+  for (const name of names) await connQueue.add("sync", jobData({ name }), { jobId: `sync-${name}-${Date.now()}` });
 }
 
 // ---- repo indexing -------------------------------------------------------------------
@@ -119,11 +123,18 @@ async function resolveRevisions(dir: string, revisions: string[]) {
 }
 
 // jobIds dedupe only within a minute (retries and kb hand-offs use unique ids), so two jobs for one repo can reach the worker.
-const runIndexJob = oncePlusFollowUp((repoId: number) => indexJob(repoId));
+const runIndexJob = oncePlusFollowUp(async (repoId: number) => {
+  try {
+    await indexJob(repoId);
+  } catch (error) {
+    indexingFailures.inc();
+    throw error;
+  }
+});
 
 const worker = new Worker<{ repoId: number }>(
-  "repo-index",
-  (job) => runIndexJob(job.data.repoId),
+  indexQueue.name,
+  traceJob<{ repoId: number }, void>(indexQueue.name, (job) => runIndexJob(job.data.repoId)),
   { connection, concurrency: DEFAULT_SETTINGS.maxRepoIndexingJobConcurrency },
 );
 
@@ -147,7 +158,8 @@ async function indexJob(repoId: number) {
       }
       const now = new Date();
       await prisma.repo.update({ where: { id: repo.id }, data: { status: RepoStatus.INDEXED, defaultBranch: "main", branches: ["main"], lastIndexedAt: now, lastSyncOutcome: "updated", lastSyncAt: now } });
-      console.log(`indexed ${repo.name}`);
+      syncOutcomes.inc({ outcome: "changed" });
+      logger.log("info", "index.finished", { outcome: "changed" });
       return;
     }
     const meta = (repo.metadata ?? {}) as RepoMetadata;
@@ -193,14 +205,16 @@ async function indexJob(repoId: number) {
         metadata: { ...meta, indexedRevisions: revisions } as object,
       },
     });
-    console.log(`${unchanged ? "unchanged" : "indexed"} ${repo.name}`);
-    if (discussionSource) await discussionQueue.add("import", { repoId: repo.id }, { jobId: `discussions-${repo.id}` });
+    if (discussionSource) await discussionQueue.add("import", jobData({ repoId: repo.id }), { jobId: `discussions-${repo.id}` });
+    const outcome = unchanged ? "unchanged" : "changed";
+    syncOutcomes.inc({ outcome });
+    logger.log("info", "index.finished", { outcome });
   } catch (e) {
+    if (repo.kind === RepoKind.CODE) syncOutcomes.inc({ outcome: "failed" });
     await prisma.repo.update({ where: { id: repo.id }, data: { status: "FAILED", error: String(e).slice(0, 2000) } }).catch(() => {});
     throw e;
   }
 }
-worker.on("failed", (job, err) => console.error(`index job ${job?.id} failed: ${err.message}`));
 
 /** Reindex repos whose last index is older than reindexIntervalMs; resync connections past resyncConnectionIntervalMs. */
 async function scheduleTick() {
@@ -219,18 +233,19 @@ async function scheduleTick() {
 /**
  * Takes the UI's requests (sync, retry, knowledge base actions) at once. Runs on the api's request signal and on every tick, so a
  * request written while the signal was lost is still taken; a trigger during a run is folded into one more pass.
+ * API-triggered jobs cross a payload-free Redis ping and DB claim, so the worker trace starts fresh.
  */
 const claimRequests = coalesce(async () => {
   let claimed = 0;
   for (const name of await claimSyncRequests()) {
     claimed++;
     pendingConnections += 1;
-    await connQueue.add("sync", { name, manual: true }, { jobId: `sync-${name}-${Date.now()}` });
+    await connQueue.add("sync", jobData({ name, manual: true }), { jobId: `sync-${name}-${Date.now()}` });
   }
   // a requested retry must not be deduped against the failed job of the same minute
   for (const repoId of await claimIndexRequests()) {
     claimed++;
-    await indexQueue.add("index", { repoId }, { jobId: `index-${repoId}-retry-${Date.now()}` });
+    await indexQueue.add("index", jobData({ repoId }), { jobId: `index-${repoId}-retry-${Date.now()}` });
   }
   claimed += await kbRequests();
   if (claimed) signals.changed();
@@ -246,16 +261,15 @@ const discussionQueue = new Queue<{ repoId: number }>("discussion-import", {
   defaultJobOptions: { removeOnComplete: true, removeOnFail: true, attempts: 1 },
 });
 const discussionWorker = new Worker<{ repoId: number }>(
-  "discussion-import",
-  async (job) => {
+  discussionQueue.name,
+  traceJob<{ repoId: number }, void>(discussionQueue.name, async (job) => {
     const repo = await prisma.repo.findUnique({ where: { id: job.data.repoId } });
     if (!repo || !discussionSource) return;
     const r = await importDiscussions(postgresProvenanceStore(prisma), discussionSource, { id: repo.id, name: repo.name, dir: gitDirOf(repoPath(repo).path), head: repo.headCommit }, parseTicketKeys(process.env.DISCUSSION_TICKET_KEYS));
-    if (r) console.log(`discussions ${repo.name}: ${r.imported} imported, ${r.skipped} skipped (${r.total} stored), ${r.commitLinks ?? "unchanged"} commit links, ${r.ms} ms`);
-  },
+    if (r) logger.log("info", "discussion.import_finished", { imported: r.imported, skipped: r.skipped, total: r.total, commitLinks: r.commitLinks, durationMs: r.ms });
+  }),
   { connection, concurrency: 1, lockDuration: 10 * 60_000 },
 );
-discussionWorker.on("failed", (job, err) => console.error(`discussion import ${job?.data.repoId} failed: ${err.message}`));
 
 // The live GitHub sync (D116, D123). The snapshot directory wins: with it set no live job is enqueued or run.
 type SyncJobData = { repoId: number; reconcile: boolean };
@@ -265,8 +279,8 @@ const syncQueue = new Queue<SyncJobData>("discussion-sync", {
   defaultJobOptions: { removeOnComplete: { age: 3600 }, removeOnFail: { age: 3600 }, attempts: 1 },
 });
 const syncWorker = new Worker<SyncJobData>(
-  "discussion-sync",
-  async (job) => {
+  syncQueue.name,
+  traceJob<SyncJobData, void>(syncQueue.name, async (job) => {
     if (discussionSource) return;
     const repo = await prisma.repo.findUnique({ where: { id: job.data.repoId }, include: { connections: { include: { connection: true } } } });
     if (!repo?.headCommit) return;
@@ -277,14 +291,12 @@ const syncWorker = new Worker<SyncJobData>(
       conn: discussionConnection(repo.connections.map((c) => c.connection)),
       reconcile: job.data.reconcile,
       makeSource: async (conn, reconcile) => githubSource({ transport: await githubTransport(conn), backfillMonths: settings.discussionBackfillMonths, reconcile }),
-      requeue: async (data, jobId, delay) => void (await syncQueue.add("sync", data, { jobId, delay })),
+      requeue: async (data, jobId, delay) => void (await syncQueue.add("sync", jobData(data), { jobId, delay })),
       ticketKeys: parseTicketKeys(process.env.DISCUSSION_TICKET_KEYS),
     });
-  },
+  }),
   { connection, concurrency: 1, lockDuration: 10 * 60_000 },
 );
-// fixed text only: neither the token nor GitHub's words reach the log
-syncWorker.on("failed", (job) => console.error(`discussion sync ${job?.data.repoId} failed`));
 
 const narrowState = <T extends { status: string; access: string }>(s: T) => ({ ...s, status: s.status as SyncState["status"], access: s.access as SyncState["access"] });
 
@@ -300,7 +312,7 @@ async function discussionTick() {
     repos.map((r) => ({ id: r.id, indexed: true, headCommit: r.headCommit, connections: r.connections.map((c) => c.connection), state: states.get(r.id) && narrowState(states.get(r.id)!) })),
     { now: new Date(), intervalMs: settings.discussionSyncIntervalMs, reconcileMs: settings.discussionReconcileIntervalMs, snapshot: false },
   );
-  for (const j of jobs) await syncQueue.add("sync", { repoId: j.repoId, reconcile: j.reconcile }, { jobId: j.jobId });
+  for (const j of jobs) await syncQueue.add("sync", jobData({ repoId: j.repoId, reconcile: j.reconcile }), { jobId: j.jobId });
 }
 
 // ---- knowledge base ---------------------------------------------------------------
@@ -312,16 +324,13 @@ const kbQueue = new Queue<{ repoId: number; manual: boolean }>("kb-scan", {
 });
 
 const kbWorker = new Worker<{ repoId: number; manual: boolean }>(
-  "kb-scan",
-  async (job) => {
-    const result = await runKnowledgeScan(job.data.repoId, { manual: job.data.manual, log: (m) => console.log(`[kb ${job.data.repoId}] ${m}`) });
-    if (!result) return;
-    console.log(`[kb ${job.data.repoId}] scan ${result.scanId} ${result.status}`);
-    if (result.needsIndex) await indexQueue.add("index", { repoId: result.knowledgeRepoId }, { jobId: `index-${result.knowledgeRepoId}-${Date.now()}` });
-  },
+  kbQueue.name,
+  traceJob<{ repoId: number; manual: boolean }, void>(kbQueue.name, async (job) => {
+    const result = await runKnowledgeJob(job.data, runKnowledgeScan);
+    if (result?.needsIndex) await indexQueue.add("index", jobData({ repoId: result.knowledgeRepoId }), { jobId: `index-${result.knowledgeRepoId}-${Date.now()}` });
+  }),
   { connection, concurrency: 1, lockDuration: 10 * 60_000 },
 );
-kbWorker.on("failed", (job, err) => console.error(`kb job ${job?.id} failed: ${err.message}`));
 
 /** Applies web-app requests (scan now / delete / re-include); returns how many it claimed. */
 async function kbRequests(): Promise<number> {
@@ -346,7 +355,7 @@ async function kbRequests(): Promise<number> {
     } else if (req === "include") {
       await prisma.repo.update({ where: { id: r.id }, data: { kbExcluded: false } });
     } else if (req === "scan" && kbSelected(kbCfg, r)) {
-      await kbQueue.add("scan", { repoId: r.id, manual: true }, { jobId: `kb-${r.id}-manual-${Date.now()}` });
+      await kbQueue.add("scan", jobData({ repoId: r.id, manual: true }), { jobId: `kb-${r.id}-manual-${Date.now()}` });
     }
   }
   return taken;
@@ -368,7 +377,7 @@ async function kbTick() {
     const last = await prisma.knowledgeScan.findFirst({ where: { repoId: r.id }, orderBy: { startedAt: "desc" } });
     if (last?.status === ScanStatus.RUNNING) continue;
     if (last && now - last.startedAt.getTime() < kbCfg.refreshIntervalHours * 3_600_000) continue;
-    await kbQueue.add("scan", { repoId: r.id, manual: false }, { jobId: `kb-${r.id}-${r.headCommit}` });
+    await kbQueue.add("scan", jobData({ repoId: r.id, manual: false }), { jobId: `kb-${r.id}-${r.headCommit}` });
   }
 }
 
@@ -401,9 +410,14 @@ setInterval(() => discussionTick().catch((e) => console.error("discussion tick f
 setInterval(() => kbTick().catch((e) => console.error("kb tick failed:", e)), 30_000);
 announceJobs([connWorker, worker, discussionWorker, syncWorker, kbWorker], signals);
 signals.onRequest(claimRequests);
+const stopMetrics = startMetricsListener(
+  process.env.BACKEND_METRICS_PORT, env.redisUrl,
+  [connQueue, indexQueue, discussionQueue, syncQueue, kbQueue].map((queue) => queue.name),
+);
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, async () => {
+    await stopMetrics?.();
     await worker.close();
     await connWorker.close();
     await connQueue.close();
@@ -416,6 +430,8 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
     await kbQueue.close();
     signals.close();
     await prisma.$disconnect();
+    await tracing.shutdown();
+    await logger.flush(2_000);
     process.exit(0);
   });
 }

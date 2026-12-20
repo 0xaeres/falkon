@@ -3,8 +3,10 @@ import { NestFactory } from "@nestjs/core";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { noneAccessPolicy, scopeFingerprint, scopeFor, type AccessPolicy, type Scope } from "@falkon/shared";
 import { allowedHosts, restrict, sendJson } from "./http";
+import { LangfuseShutdown } from "./telemetry/langfuse";
 import { isProductName, PRODUCT_REGISTRY, type ProductRegistry } from "./product";
 import { SessionBindings, type SessionBinding } from "./sessions";
+import { instrumentHttp } from "./telemetry/http";
 import { sendWebResponse, toWebRequest } from "./webAdapter";
 
 /** The existing MCP runners (`handleMcpPost`, `handleMcpDelete` in the web package), injected so tests can fake them. */
@@ -105,11 +107,13 @@ export async function createApp(registry: Pick<ProductRegistry, "find">, mcp: Mc
       { provide: MCP_HANDLERS, useValue: mcp },
       { provide: ACCESS_POLICY, useValue: opts.policy ?? noneAccessPolicy() },
       { provide: SESSIONS, useValue: sessions },
+      LangfuseShutdown,
     ],
   })
   class AppModule {}
   // The MCP transport reads the raw request itself.
   const app = await NestFactory.create(AppModule, { bodyParser: false, logger: ["error", "warn"] });
+  instrumentHttp(app);
   restrict(app, ["GET", "POST", "DELETE"], allowedHosts(opts.env ?? process.env));
   return app;
 }

@@ -1,0 +1,14 @@
+# Use with docker-compose.yml and --profile observability.
+services:
+  api:
+    environment:
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT-http://otel-collector:4318/v1/traces}
+      LANGFUSE_HOST: ${LANGFUSE_HOST-http://langfuse-web:3000}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+  backend:
+    environment:
+      BACKEND_METRICS_PORT: ${BACKEND_METRICS_PORT:-}
+      # Metrics are read with curl from inside the compose network (the port is not published), so listen on all container interfaces.
+      BACKEND_METRICS_HOST: ${BACKEND_METRICS_HOST:-0.0.0.0}
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT-http://otel-collector:4318/v1/traces}

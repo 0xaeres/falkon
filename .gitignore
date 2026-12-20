@@ -6,3 +6,4 @@ data
 /config.json
 apps/api/dist
 apps/ui/.data/
+observability/admin.token
