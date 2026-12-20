@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { Server } from "node:http";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
+import { Queue } from "bullmq";
+import { Redis } from "ioredis";
 import { queueMetrics, startMetricsListener } from "./queueMetrics";
+import { logger } from "./telemetry";
 
 test("metrics binds to loopback unless BACKEND_METRICS_HOST overrides it", async (t) => {
   const originalHost = process.env.BACKEND_METRICS_HOST;
@@ -66,4 +69,124 @@ test("a failed queue poll drops both gauges only for the affected component unti
 
   await samples.poll([index, scan], now);
   assert.match(samples.exposition(), /falkon_queue_oldest_job_age_seconds\{component="repo-index"\} 3\n/);
+});
+
+function fakeMetricsListener(t: TestContext) {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  let server!: Server;
+  let client!: Redis;
+  t.mock.method(Server.prototype, "listen", function (this: Server, _port: number, _host: string, started: () => void) {
+    server = this;
+    started();
+    return this;
+  });
+  t.mock.method(Redis.prototype, "connect", async function (this: Redis) {
+    client = this;
+    this.status = "connecting";
+  });
+  t.mock.method(Redis.prototype, "disconnect", function (this: Redis) {
+    this.status = "end";
+    this.emit("end");
+  });
+  const checkReady = () => {
+    if (client.status !== "ready") throw new Error("Stream isn't writeable and enableOfflineQueue options is false");
+  };
+  const info = t.mock.method(Redis.prototype, "info", async () => {
+    checkReady();
+    return "redis_version:7.0.0\r\nmaxmemory_policy:noeviction\r\n";
+  });
+  const counts = t.mock.method(Queue.prototype, "getJobCounts", async function (this: Queue) {
+    await this.waitUntilReady();
+    checkReady();
+    return { wait: 1 };
+  });
+  t.mock.method(Queue.prototype, "getJobs", async function (this: Queue) {
+    await this.waitUntilReady();
+    checkReady();
+    return [];
+  });
+  const log = t.mock.method(logger, "log", () => {});
+  const stop = startMetricsListener("9000", "redis://localhost", ["repo-index", "kb-scan"])!;
+  t.after(stop);
+  return {
+    client,
+    counts,
+    info,
+    stop,
+    events: (severity: string, event: string) => log.mock.calls.filter(({ arguments: args }) => args[0] === severity && args[1] === event).length,
+    async tick(ms: number) {
+      t.mock.timers.tick(ms);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    },
+    async scrape() {
+      return new Promise<string>((resolve) => {
+        server.emit("request", { method: "GET", url: "/metrics" }, {
+          writeHead: () => ({ end: resolve }),
+        });
+      });
+    },
+  };
+}
+
+test("late Redis readiness enables queue gauges and logs recovery once", async (t) => {
+  const listener = fakeMetricsListener(t);
+  await listener.tick(2_000);
+  assert.equal(listener.counts.mock.callCount(), 0);
+  assert.doesNotMatch(await listener.scrape(), /component="repo-index"/);
+  assert.equal(listener.events("warn", "queue.poll_failed"), 1);
+
+  listener.client.status = "ready";
+  listener.client.emit("ready");
+  await listener.tick(15_000);
+  assert.match(await listener.scrape(), /falkon_queue_depth\{component="repo-index"\} 1\n/);
+  assert.match(await listener.scrape(), /falkon_queue_oldest_job_age_seconds\{component="kb-scan"\} 0\n/);
+  await listener.tick(15_000);
+  assert.equal(listener.events("info", "queue.poll_recovered"), 1);
+  assert.equal(listener.events("warn", "queue.poll_failed"), 1);
+
+  listener.client.status = "reconnecting";
+  await listener.tick(15_000);
+  await listener.tick(15_000);
+  assert.doesNotMatch(await listener.scrape(), /component="repo-index"/);
+  assert.equal(listener.events("warn", "queue.poll_failed"), 2);
+
+  listener.client.status = "ready";
+  listener.client.emit("ready");
+  await listener.tick(0);
+  assert.match(await listener.scrape(), /falkon_queue_depth\{component="repo-index"\} 1\n/);
+  assert.equal(listener.events("info", "queue.poll_recovered"), 2);
+});
+
+test("a Redis outage skips all queues, warns once and stops polling at shutdown", async (t) => {
+  const listener = fakeMetricsListener(t);
+  assert.equal(listener.client.options.enableOfflineQueue, false);
+  assert.equal(listener.client.options.commandTimeout, 2_000);
+  assert.equal(listener.client.options.connectTimeout, 2_000);
+  await listener.tick(2_000);
+  for (let i = 0; i < 4; i++) await listener.tick(15_000);
+  assert.equal(listener.events("warn", "queue.poll_failed"), 1);
+  assert.equal(listener.events("info", "queue.poll_recovered"), 0);
+  assert.equal(listener.counts.mock.callCount(), 0);
+  assert.doesNotMatch(await listener.scrape(), /component="(?:repo-index|kb-scan)"/);
+
+  await listener.stop();
+  listener.client.status = "ready";
+  listener.client.emit("ready");
+  await listener.tick(30_000);
+  assert.equal(listener.counts.mock.callCount(), 0);
+  assert.equal(listener.events("warn", "queue.poll_failed"), 1);
+});
+
+test("a failed BullMQ initialization is retried on a later poll", async (t) => {
+  const listener = fakeMetricsListener(t);
+  listener.info.mock.mockImplementationOnce(async () => { throw new Error("INFO timed out"); });
+  listener.client.status = "ready";
+  listener.client.emit("ready");
+  await listener.tick(0);
+  assert.equal(listener.events("warn", "queue.poll_failed"), 1);
+  assert.doesNotMatch(await listener.scrape(), /component="repo-index"/);
+
+  await listener.tick(15_000);
+  assert.match(await listener.scrape(), /falkon_queue_depth\{component="repo-index"\} 1\n/);
+  assert.equal(listener.events("info", "queue.poll_recovered"), 1);
 });

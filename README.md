@@ -475,7 +475,7 @@ obs() {
 obs up -d --build
 ```
 
-The override defaults `OTEL_EXPORTER_OTLP_ENDPOINT` to the collector's HTTP trace URL, `http://otel-collector:4318/v1/traces`.
+The override defaults `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to the collector's HTTP trace URL, `http://otel-collector:4318/v1/traces`.
 
 Open Langfuse at <http://127.0.0.1:3004>, create the internal project and its API key pair (Langfuse is free and runs locally; these keys are made inside your own instance). Falkon reads `LANGFUSE_HOST` (defaults to `http://langfuse-web:3000` inside Compose), `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Export the keys in the same shell and run `obs up -d api` to apply them. Set `LANGFUSE_AUTH_DISABLE_SIGNUP=true` and run `obs up -d langfuse-web` after creating the operator accounts. Keep captures confined to the approved internal project. To print the staging incident drill, run `scripts/obs-drill.sh`.
 

@@ -1,5 +1,5 @@
 import { ScanStatus } from "@falkon/db";
-import { createMetrics, createTelemetryLogger, readJobTraceparent, setupTracer, withJobTraceparent } from "@falkon/shared";
+import { createMetrics, createTelemetryLogger, readJobTraceparent, scrubTelemetry, setupTracer, withJobTraceparent } from "@falkon/shared";
 import type { ScanResult, runKnowledgeScan } from "./kb/scan";
 
 export const metrics = createMetrics();
@@ -40,7 +40,11 @@ export function traceJob<T extends object, R>(
           logger.log("info", "job.completed", { component, jobId: job.id });
           return result;
         } catch (error) {
-          logger.log("error", "job.failed", { component, jobId: job.id });
+          const message = error instanceof Error ? `${error.name}: ${error.message}` : typeof error === "string" ? error : "Unknown error";
+          let reason = String(scrubTelemetry(message)).slice(0, 200);
+          // The logger scrubs again and can expand a redaction cut at the limit.
+          while (String(scrubTelemetry(reason)).length > 200) reason = reason.slice(0, -1);
+          logger.log("error", "job.failed", { component, jobId: job.id, reason });
           throw error;
         } finally {
           try {

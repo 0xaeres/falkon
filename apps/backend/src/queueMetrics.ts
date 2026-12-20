@@ -12,9 +12,12 @@ type QueueSample = {
 
 export function queueMetrics(components: readonly string[]) {
   const samples = new Map<string, { depth: number; age: number }>();
+  let outage = false;
   return {
-    async poll(queues: readonly QueueSample[], now = Date.now()) {
-      await Promise.all(queues.map(async (queue) => {
+    async poll(queues: readonly QueueSample[] | undefined, now = Date.now()) {
+      let healthy = queues !== undefined;
+      if (!queues) samples.clear();
+      await Promise.all((queues ?? []).map(async (queue) => {
         if (!components.includes(queue.name)) return;
         try {
           const [counts, [waiting], [active]] = await Promise.all([
@@ -28,9 +31,13 @@ export function queueMetrics(components: readonly string[]) {
           samples.set(queue.name, { depth, age: (now - oldest) / 1000 });
         } catch {
           samples.delete(queue.name);
-          logger.log("warn", "queue.poll_failed", { component: queue.name });
+          healthy = false;
         }
       }));
+      if (!healthy && !outage) logger.log("warn", "queue.poll_failed");
+      if (healthy && outage) logger.log("info", "queue.poll_recovered");
+      outage = !healthy;
+      return healthy;
     },
     exposition() {
       return [
@@ -67,10 +74,19 @@ export function startMetricsListener(port: string | undefined, redisUrl: string,
   let connection: Redis | undefined;
   let queues: Queue[] = [];
   let timer: NodeJS.Timeout | undefined;
+  let startupTimer: NodeJS.Timeout | undefined;
+  let stopped = false;
+  const closeQueues = async () => {
+    const closing = queues;
+    queues = [];
+    await Promise.allSettled(closing.map((queue) => queue.close()));
+  };
   const stop = async () => {
+    stopped = true;
+    clearTimeout(startupTimer);
     clearInterval(timer);
     server.close();
-    await Promise.allSettled(queues.map((queue) => queue.close()));
+    await closeQueues();
     connection?.disconnect();
   };
   server.on("error", () => {
@@ -78,22 +94,42 @@ export function startMetricsListener(port: string | undefined, redisUrl: string,
     void stop();
   });
   server.listen(listenPort, process.env.BACKEND_METRICS_HOST || "127.0.0.1", () => {
+    if (stopped) return;
     let running = false;
     try {
       connection = new Redis(redisUrl, { enableOfflineQueue: false, maxRetriesPerRequest: 0, commandTimeout: 2_000, connectTimeout: 2_000 });
       connection.on("error", () => {});
       const client = connection;
-      queues = components.map((component) => {
-        const queue = new Queue(component, { connection: client, skipMetasUpdate: true, skipWaitingForReady: true });
-        queue.on("error", () => {});
-        return queue;
-      });
-      const poll = () => {
-        if (running) return;
+      const poll = async () => {
+        if (running || stopped) return;
         running = true;
-        void samples.poll(queues).finally(() => { running = false; });
+        try {
+          if (client.status !== "ready") {
+            await samples.poll(undefined);
+            return;
+          }
+          // BullMQ runs INFO during initialization; an early failure poisons its client promise.
+          if (queues.length === 0) {
+            for (const component of components) {
+              const queue = new Queue(component, { connection: client, skipMetasUpdate: true });
+              queue.on("error", () => {});
+              queues.push(queue);
+            }
+          }
+          if (!await samples.poll(queues)) await closeQueues();
+        } catch {
+          await samples.poll(undefined);
+          await closeQueues();
+        } finally {
+          running = false;
+        }
       };
-      poll();
+      client.on("ready", () => {
+        clearTimeout(startupTimer);
+        void poll();
+      });
+      if (client.status === "ready") void poll();
+      else startupTimer = setTimeout(poll, 2_000).unref();
       timer = setInterval(poll, 15_000).unref();
       logger.log("info", "metrics.listening", { port: listenPort });
     } catch {

@@ -30,7 +30,7 @@ Complete the README observability setup, including the internal Langfuse project
    Insert this entry first in the staging config's models array so Ask uses it
    as the default. Preserve the old config so you can restore it after the turn.
    {"provider":"openai-compatible","model":"drill-timeout","baseUrl":"http://127.0.0.1:3920/v1"}
-   Send one message in the chat from step 2. Wait for the model deadline and
+   Send one message in the chat from step 2. Wait for the model deadline (about 15 seconds for the chat title call; up to 10 minutes for the answer itself when the provider sends nothing) and
    run scripts/obs-errors.sh 10m api and the metrics query for falkon_llm_errors_total. Restore the original config and restart the API to stop
    the stub:
    obs restart api

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { withJobTraceparent } from "@falkon/shared";
+import { scrubTelemetry, withJobTraceparent } from "@falkon/shared";
 import { ScanStatus } from "@falkon/db";
-import { indexingFailures, jobData, metrics, runKnowledgeJob, traceJob, tracing } from "./telemetry";
+import { indexingFailures, jobData, logger, metrics, runKnowledgeJob, traceJob, tracing } from "./telemetry";
 
 test("a FAILED knowledge scan increments the failure metric and completes its job", async () => {
   const result = { status: ScanStatus.FAILED, scanId: 124, knowledgeRepoId: 456, needsIndex: false };
@@ -35,4 +35,27 @@ test("a job enqueued after a payload-free handoff starts a fresh trace", async (
   assert.ok("traceparent" in data && data.traceparent);
   assert.equal(child.traceparent?.split("-")[1], data.traceparent.split("-")[1]);
   assert.notEqual(child.traceparent?.split("-")[1], apiTrace);
+});
+
+test("a failed job logs its error name and scrubbed reason, capped at 200 characters", async (t) => {
+  const log = t.mock.method(logger, "log", () => {});
+  const errors = [
+    new TypeError("spawn failed with Bearer abc"),
+    new Error("x".repeat(1024)),
+    new Error("x".repeat(184) + " token=abc"),
+  ];
+  for (const error of errors) {
+    const worker = traceJob("repo-index", async () => { throw error; });
+    await assert.rejects(worker({ id: "test-job", data: {} }), (thrown) => thrown === error);
+  }
+  const failures = log.mock.calls.filter(({ arguments: args }) => args[0] === "error" && args[1] === "job.failed");
+  assert.equal(failures.length, errors.length);
+  assert.deepEqual(failures.slice(0, 2).map(({ arguments: args }) => args[2]), [
+    { component: "repo-index", jobId: "test-job", reason: "TypeError: spawn failed with Bearer [REDACTED]" },
+    { component: "repo-index", jobId: "test-job", reason: "Error: " + "x".repeat(193) },
+  ]);
+  // The logger scrubs the reason again before writing it to stdout.
+  const boundaryReason = String(scrubTelemetry(failures[2]?.arguments[2]?.reason));
+  assert.ok(boundaryReason.length <= 200);
+  assert.doesNotMatch(boundaryReason, /abc/);
 });
