@@ -451,26 +451,23 @@ Enable it with `knowledgeBase.enabled` (on by default) and set the `LLM_*` varia
 
 ## Observability
 
-The optional `observability` Compose profile runs Prometheus, Loki and Alloy, Tempo and an OpenTelemetry collector, Grafana, and a self-hosted Langfuse v3 deployment. Langfuse uses dedicated Postgres, Redis, ClickHouse and MinIO services. Published ports bind to host loopback. Run this profile on a trusted host because Alloy needs the Docker socket to read container logs.
+The optional `observability` Compose profile runs a self-hosted Langfuse v3 deployment (dedicated Postgres, Redis, ClickHouse and MinIO), an OpenTelemetry collector and Tempo. Langfuse holds the beta chat turns for evaluation review; Tempo holds operational traces. Published ports bind to host loopback. The regular `docker compose up` is unchanged.
 
-From the repository root, prepare the regular Docker configuration above, then export secrets from your deployment's secret store. Use independent random values, such as `openssl rand -hex 32`, for the following variables. Keep them consistent across restarts.
+Errors and warnings need no extra service: every Falkon service writes one JSON log line per event to stdout, and the metrics are plain text at `/metrics`.
+
+- `scripts/obs-errors.sh [since] [service...]` lists warnings and errors from the logs (time, severity, service, event, trace id). Needs `jq`.
+- `scripts/obs-trace.sh <traceId>` prints that trace from Tempo.
+- API metrics: `curl -H "Authorization: Bearer $ADMIN_TOKEN" http://127.0.0.1:3002/metrics`. Backend metrics, when `BACKEND_METRICS_PORT` is set: `docker compose exec backend wget -qO- http://127.0.0.1:$BACKEND_METRICS_PORT/metrics`.
+
+Export secrets from your deployment's secret store before starting the profile. Use independent random values, such as `openssl rand -hex 32`.
 
 | Variables | Purpose |
 | --- | --- |
-| `GRAFANA_ADMIN_PASSWORD` | Initial password for Grafana's `admin` account |
 | `LANGFUSE_NEXTAUTH_SECRET`, `LANGFUSE_SALT`, `LANGFUSE_ENCRYPTION_KEY` | Langfuse session, API key hashing and encryption secrets. The encryption key must be 64 hexadecimal characters |
 | `LANGFUSE_POSTGRES_PASSWORD`, `LANGFUSE_REDIS_PASSWORD`, `LANGFUSE_CLICKHOUSE_PASSWORD` | Langfuse datastore passwords. Use a URL-safe value such as hex for Postgres |
 | `LANGFUSE_MINIO_USER`, `LANGFUSE_MINIO_PASSWORD` | MinIO root credentials for Langfuse event storage |
-| `ADMIN_TOKEN`, `OBS_ADMIN_TOKEN_FILE` | Falkon admin bearer and host path to a file containing the same bearer |
-
-Write the bearer outside the checkout in a private directory. Prometheus runs without root privileges, so the mounted file must be readable by its container user. If retaining an existing bearer, supply it as `ADMIN_TOKEN` instead of generating a new one.
 
 ```bash
-export ADMIN_TOKEN="$(openssl rand -hex 32)"
-export OBS_ADMIN_TOKEN_FILE="$(mktemp -d)/admin.token"
-(umask 077; printf '%s\n' "$ADMIN_TOKEN" > "$OBS_ADMIN_TOKEN_FILE")
-chmod 0444 "$OBS_ADMIN_TOKEN_FILE"
-
 export BACKEND_METRICS_PORT=9464
 obs() {
   docker compose -f docker-compose.yml -f observability/compose.yml --profile observability "$@"
@@ -478,11 +475,9 @@ obs() {
 obs up -d --build
 ```
 
-The override passes the backend port to Falkon and defaults `OTEL_EXPORTER_OTLP_ENDPOINT` to the collector's HTTP trace URL, `http://otel-collector:4318/v1/traces`. Unset backend metrics configuration is empty. The regular `docker compose up` command uses the original app configuration.
+The override defaults `OTEL_EXPORTER_OTLP_ENDPOINT` to the collector's HTTP trace URL, `http://otel-collector:4318/v1/traces`.
 
-Open Langfuse at <http://127.0.0.1:3004> and create the approved internal project and its API key pair. Falkon reads `LANGFUSE_HOST` (defaults to `http://langfuse-web:3000` inside Compose), `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Export the keys in the same shell and run `obs up -d api` to apply them. Set `LANGFUSE_AUTH_DISABLE_SIGNUP=true` and run `obs up -d langfuse-web` after creating the operator accounts. Keep captures confined to the approved internal project.
-
-Open the dashboard at <http://127.0.0.1:3003/d/falkon-observability> and review targets and rules at <http://127.0.0.1:9090/targets> and <http://127.0.0.1:9090/alerts>. Grafana links exemplars to Tempo when instrumentation emits them. The Loki log's `traceId` also links to Tempo, and Tempo links back to matching logs. To print the staging incident drill, run `scripts/obs-drill.sh`.
+Open Langfuse at <http://127.0.0.1:3004>, create the internal project and its API key pair (Langfuse is free and runs locally; these keys are made inside your own instance). Falkon reads `LANGFUSE_HOST` (defaults to `http://langfuse-web:3000` inside Compose), `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY`. Export the keys in the same shell and run `obs up -d api` to apply them. Set `LANGFUSE_AUTH_DISABLE_SIGNUP=true` and run `obs up -d langfuse-web` after creating the operator accounts. Keep captures confined to the approved internal project. To print the staging incident drill, run `scripts/obs-drill.sh`.
 
 ## Security
 

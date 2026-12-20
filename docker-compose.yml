@@ -97,48 +97,8 @@ services:
     depends_on: [api]
     ports: ["127.0.0.1:3100:3000"]
 
-  prometheus:
-    image: prom/prometheus:v3.5.0
-    profiles: [observability]
-    entrypoint: ["/bin/sh", "-ec"]
-    command:
-      - |
-        case "$$BACKEND_METRICS_PORT" in
-          ''|*[!0-9]*) echo 'BACKEND_METRICS_PORT must be a port number' >&2; exit 1 ;;
-        esac
-        sed "s/@BACKEND_METRICS_PORT@/$$BACKEND_METRICS_PORT/g" /etc/prometheus/scrape.yml > /tmp/prometheus.yml
-        exec /bin/prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/prometheus \
-          --storage.tsdb.retention.time=7d --enable-feature=exemplar-storage
-    environment:
-      BACKEND_METRICS_PORT: ${BACKEND_METRICS_PORT:-9464}
-    ports: ["127.0.0.1:9090:9090"]
-    volumes:
-      - "./observability/prometheus:/etc/prometheus:ro"
-      - prometheus-data:/prometheus
-      - type: bind
-        source: ${OBS_ADMIN_TOKEN_FILE:-./observability/admin.token}
-        target: /run/secrets/falkon-admin-token
-        read_only: true
-        bind: { create_host_path: false }
 
-  loki:
-    image: grafana/loki:3.5.7
-    profiles: [observability]
-    command: ["-config.file=/etc/loki/falkon.yml"]
-    volumes:
-      - "./observability/loki.yml:/etc/loki/falkon.yml:ro"
-      - loki-data:/loki
 
-  alloy:
-    image: grafana/alloy:v1.10.2
-    profiles: [observability]
-    command: ["run", "--storage.path=/var/lib/alloy", "/etc/alloy/config.alloy"]
-    environment:
-      FALKON_COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-falkon}
-    volumes:
-      - "/var/run/docker.sock:/var/run/docker.sock:ro"
-      - "./observability/logs.alloy:/etc/alloy/config.alloy:ro"
-      - alloy-data:/var/lib/alloy
 
   tempo:
     image: grafana/tempo:2.8.2
@@ -155,19 +115,6 @@ services:
     ports: ["127.0.0.1:4318:4318"]
     volumes: ["./observability/collector.yml:/etc/otelcol/falkon.yml:ro"]
 
-  grafana:
-    image: grafana/grafana:12.1.1
-    profiles: [observability]
-    entrypoint: ["/bin/sh", "-ec"]
-    command: [': "$${GF_SECURITY_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}"; exec /run.sh']
-    environment:
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-    ports: ["127.0.0.1:3003:3000"]
-    volumes:
-      - "./observability/grafana/provisioning:/etc/grafana/provisioning:ro"
-      - "./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro"
-      - grafana-data:/var/lib/grafana
 
   langfuse-worker:
     image: langfuse/langfuse-worker:3.155.0
@@ -269,11 +216,7 @@ networks:
 volumes:
   pgdata:
   data:
-  prometheus-data:
-  loki-data:
-  alloy-data:
   tempo-data:
-  grafana-data:
   langfuse-postgres-data:
   langfuse-redis-data:
   langfuse-clickhouse-data:
