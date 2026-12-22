@@ -120,3 +120,7 @@ Budget: 6a and 6b at about 220,000 subagent tokens each, 6c about 300,000 for ve
 Autonomy limits: the loop decides implementation inside these scopes. It stops for: DeepInfra spend reaching $1, any O3 spend not approved at gate 1, the exact Sonnet model being unavailable, a change to auth policy, trace destination, shared datasets or evaluation thresholds, a new dependency, and any push, merge or deploy.
 
 Gate 1 for slice 6 approved by the owner on 2026-12-22, including the O3 regression through the `claude` CLI login on `claude-sonnet-5-5`: a 5-question pilot, then all 80 questions, capped at $5 of reported cost.
+
+## Slice 6 result (2026-12-22)
+
+Parts 6a (expiry job, merged on the cycle branch `loop/closed-beta-s6`) and 6b (beta dataset export, sibling branch `loop/closed-beta-s6b`) built; 6c release verification written to `release.md`. ADR section 9 checks all pass; unverified items are listed there. O3 spend about $3.13 of the approved $5. Not merged to `main`, not pushed.
