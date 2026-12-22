@@ -12,3 +12,18 @@ services:
       # Metrics are read with curl from inside the compose network (the port is not published), so listen on all container interfaces.
       BACKEND_METRICS_HOST: ${BACKEND_METRICS_HOST:-0.0.0.0}
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT-http://otel-collector:4318/v1/traces}
+  # Free self-hosted Langfuse never expires data: delete traces older than 30 days once a day. A failed run logs and retries the next day (no hot loop).
+  langfuse-expire:
+    image: falkon-app
+    pull_policy: never
+    profiles: [observability]
+    restart: unless-stopped
+    depends_on: [langfuse-web]
+    working_dir: /app
+    volumes: ["./scripts/langfuse-expire.ts:/app/scripts/langfuse-expire.ts:ro"]
+    environment:
+      LANGFUSE_HOST: ${LANGFUSE_HOST-http://langfuse-web:3000}
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_RETENTION_DAYS: ${LANGFUSE_RETENTION_DAYS:-30}
+    command: ["sh", "-c", "while true; do pnpm --filter @falkon/backend exec tsx ../../scripts/langfuse-expire.ts || true; sleep 86400; done"]

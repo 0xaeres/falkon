@@ -11,7 +11,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "test": "node --import tsx --test src/*.test.ts ../../tests/originality/*.test.ts",
+    "test": "node --import tsx --test src/*.test.ts ../../tests/originality/*.test.ts ../../scripts/*.test.ts",
     "gen:parser": "lezer-generator src/query/query.grammar -o src/query/parser.ts --typeScript --names"
   },
   "dependencies": {
