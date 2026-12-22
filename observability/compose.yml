@@ -25,5 +25,4 @@ services:
       LANGFUSE_HOST: ${LANGFUSE_HOST-http://langfuse-web:3000}
       LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
       LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
-      LANGFUSE_RETENTION_DAYS: ${LANGFUSE_RETENTION_DAYS:-30}
     command: ["sh", "-c", "while true; do pnpm --filter @falkon/backend exec tsx ../../scripts/langfuse-expire.ts || true; sleep 86400; done"]

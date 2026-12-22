@@ -24,7 +24,7 @@ function fake(store: Trace[], opts: { listStatus?: number; failDelete?: (ids: st
       const page = Number(u.searchParams.get("page"));
       const to = u.searchParams.get("toTimestamp")!;
       const rows = store.filter((t) => t.timestamp <= to); // server may be inclusive; the script must still keep the cutoff trace
-      return Response.json({ data: rows.slice((page - 1) * limit, page * limit), meta: { page, limit, totalItems: rows.length } });
+      return Response.json({ data: rows.slice((page - 1) * limit, page * limit), meta: { page, limit, totalItems: rows.length, totalPages: Math.ceil(rows.length / limit) } });
     }
     if (u.pathname === "/api/public/traces" && method === "DELETE") {
       const ids: string[] = JSON.parse(String(init.body)).traceIds;
@@ -88,14 +88,14 @@ test("API error (500) on list: exit nonzero", async () => {
   assert.equal(r.exitCode, 1);
 });
 
-test("more than one page of old traces: all deleted, re-listing from page 1, Basic auth sent", async () => {
+test("more than one page of old traces: all deleted, Basic auth sent", async () => {
   const store = old(120);
   const f = fake(store);
   const { r } = await run(f);
   assert.deepEqual(r, { exitCode: 0, deleted: 120, failed: 0 });
   assert.equal(store.length, 0);
   const lists = f.calls.filter((c) => c.method === "GET");
-  assert.ok(lists.every((c) => new URL(c.url).searchParams.get("page") === "1"));
+  assert.deepEqual(lists.map((c) => new URL(c.url).searchParams.get("page")), ["1", "2", "3"]);
   assert.ok(lists.every((c) => c.headers.Authorization === AUTH));
   assert.ok(lists.every((c) => new URL(c.url).searchParams.get("toTimestamp") === CUTOFF));
 });
@@ -105,12 +105,6 @@ test("trace exactly at the cutoff is kept; one older is deleted", async () => {
   const { r } = await run(fake(store));
   assert.equal(r.deleted, 1);
   assert.deepEqual(store.map((t) => t.id), ["edge", "fresh"]);
-});
-
-test("LANGFUSE_RETENTION_DAYS overrides the 30 day default", async () => {
-  const f = fake([]);
-  await run(f, { ...env, LANGFUSE_RETENTION_DAYS: "7" });
-  assert.equal(new URL(f.calls[0].url).searchParams.get("toTimestamp"), "2026-12-15T00:00:00.000Z");
 });
 
 test("partial delete failure: other batches still deleted, exit nonzero with count, terminates", async () => {
@@ -139,23 +133,43 @@ test("page cap: a server that never drops deleted traces stops at maxPages", asy
   stuck.fetch = async (_u: string, init: RequestInit = {}) => {
     if (init.method === "DELETE") return new Response(null, { status: 200 });
     lists++;
-    return Response.json({ data: old(50, lists * 50), meta: {} });
+    return Response.json({ data: old(50, lists * 50), meta: { totalPages: 1e6 } });
   };
   const { r } = await run(stuck, env, { maxPages: 5 });
   assert.equal(lists, 5);
   assert.equal(r.exitCode, 1);
 });
 
-test("asynchronous server delete (traces stay listed): no id deleted twice, terminates", async () => {
-  const store = old(60);
-  const f = fake(store);
+test("asynchronous server delete, 1000 old traces: each distinct id deleted once, exit 0, bounded calls", async () => {
+  const f = fake(old(1000));
   const real = f.fetch;
-  f.fetch = async (u: string, i: RequestInit = {}) => (i.method === "DELETE" ? new Response(null, { status: 200 }) : real(u, i));
+  const sent: string[] = [];
+  f.fetch = async (u: string, i: RequestInit = {}) => {
+    if (i.method !== "DELETE") return real(u, i);
+    sent.push(...JSON.parse(String(i.body)).traceIds);
+    return new Response(null, { status: 200 }); // accepted, but traces stay listed
+  };
   const { r } = await run(f);
-  const sent = f.calls.filter((c) => c.method === "DELETE").flatMap((c) => c.body.traceIds);
-  assert.equal(new Set(sent).size, sent.length);
-  assert.equal(r.deleted, 60);
+  assert.deepEqual(r, { exitCode: 0, deleted: 1000, failed: 0 });
+  assert.deepEqual([...sent].sort(), old(1000).map((t) => t.id).sort());
+  assert.equal(f.calls.filter((c) => c.method === "GET").length, 20);
 });
+
+for (const [name, res] of [
+  ["malformed 200 body", () => new Response("{not json " + SECRET)],
+  ["valid json without data/meta", () => Response.json({ error: "oops" })],
+  ["data without meta.totalPages", () => Response.json({ data: [] })],
+] as const) {
+  test(`${name}: exit nonzero, no key in logs, nothing deleted`, async () => {
+    const f = fake(old(3));
+    f.fetch = async () => res();
+    const { r, text } = await run(f);
+    assert.equal(r.exitCode, 1);
+    assert.match(text(), /GET \/api\/public\/traces/);
+    assert.match(text(), /200/);
+    assert.ok(!text().includes(SECRET) && !text().includes("pk-lf-pub") && !text().includes("Basic "));
+  });
+}
 
 test("network error text never leaks the key", async () => {
   const f = fake([]);
