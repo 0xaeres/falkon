@@ -1,26 +1,18 @@
 import { createHash } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 
-import { createMetrics, extractTraceparent, injectTraceparent, setupTracer } from "@falkon/shared/telemetry";
 import { verdicts, type Verdict } from "@/lib/sessionVerdicts";
 const TTL_MS = 15_000, MAX_ENTRIES = 500;
 
-let tracing: ReturnType<typeof setupTracer> | undefined;
+// The OpenTelemetry SDK is not loaded here: it slowed every route load, and this process never exports spans.
+// The format and validity rules match parseTraceparent in @falkon/shared/telemetry.
+const TRACEPARENT = /^([0-9a-f]{2})-([0-9a-f]{32})-([0-9a-f]{16})-([0-9a-f]{2})(-[!-~]*)?$/;
+const hex = (bytes: number) => Buffer.from(crypto.getRandomValues(new Uint8Array(bytes))).toString("hex");
 
 function requestTraceparent(incoming: string | null) {
-  const headers: Record<string, string> = {};
-  try {
-    injectTraceparent(headers, extractTraceparent({ traceparent: incoming ?? undefined }));
-    if (!headers.traceparent) {
-      tracing ??= setupTracer({ service: "ui", metrics: createMetrics() });
-      tracing.tracer.startActiveSpan("ui.engine_request", (span) => {
-        try { injectTraceparent(headers); } finally { span.end(); }
-      });
-    }
-  } catch {
-    // Engine calls remain available when tracing fails.
-  }
-  return headers.traceparent;
+  const m = incoming && !incoming.includes(",") ? TRACEPARENT.exec(incoming) : null;
+  const valid = m && m[1] !== "ff" && !(m[1] === "00" && m[5]) && /[1-9a-f]/.test(m[2]!) && /[1-9a-f]/.test(m[3]!);
+  return valid ? `00-${m[2]}-${m[3]}-${m[4]}` : `00-${hex(16)}-${hex(8)}-01`;
 }
 
 async function sessionVerdict(cookie: string, traceparent: string | undefined): Promise<Verdict> {
