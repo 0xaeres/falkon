@@ -1,0 +1,32 @@
+LIVE_ASK [
+  {
+    "name": "greet citation",
+    "question": "Where is the greet function defined?",
+    "settled": true,
+    "firstResponseMs": 1132,
+    "totalMs": 7063,
+    "sourceButtons": 4,
+    "expectSource": true,
+    "answer": "Where is the greet function defined?\nGrounded answer\n· 2 sources\nCopy answer\n\ngreet is defined in fixtures.test/atlas, in src/greet.ts, as an exported function that takes a name and returns it inside a greeting string 1.\n\nts\nexport function greet(name: string): string {\n  return `hello world ${name}`; // fixture_marker atlas_marker\n}\n\nIt is only used inside that same file, where message is assigned the result of greet(\"Needle\") 2. The other three repositories you selected (archive, ledger, worker) have no definition or reference to greet.\n---\nWhere is the greet function defined?Grounded answer· 2 sourcesCopy answergreet is defined in fixtures.test/atlas, in src/greet.ts, as an exported function that takes a name and returns it inside a greeting string 1.tsexport function greet(name: string): string {\n  return `hello world ${name}`; // fixture_marker atlas_marker\n}It is only used inside that same file, where message is assigned the result of greet(\"Needle\") 2. The other three repositories you selected (archive, ledger, worker) have no definition or reference to greet."
+  },
+  {
+    "name": "absent symbol",
+    "question": "Where is missingSymbol defined?",
+    "settled": true,
+    "firstResponseMs": 646,
+    "totalMs": 4619,
+    "sourceButtons": 0,
+    "expectSource": false,
+    "answer": "Where is missingSymbol defined?\nAbstained\nCopy answer\nNot enough evidence to answer\n\nI couldn't find `missingSymbol` anywhere: a symbol-boundary search for its definition turned up nothing @file:{fixtures.test/archive::}, and a plain-text regex search across all four picked repositories (`fixtures.test/archive`, `fixtures.test/atlas`, `fixtures.test/ledger`, `fixtures.test/worker`) found no matches at all. So either it doesn't exist under that exact spelling, or it lives outside these repositories. If you have a hint — the language, the file it's used in, or a variant name like `missing_symbol` — tell me and I'll search again.\n---\nWhere is missingSymbol defined?AbstainedCopy answerNot enough evidence to answerI couldn't find `missingSymbol` anywhere: a symbol-boundary search for its definition turned up nothing @file:{fixtures.test/archive::}, and a plain-text regex search across all four picked repositories (`fixtures.test/archive`, `fixtures.test/atlas`, `fixtures.test/ledger`, `fixtures.test/worker`) found no matches at all.\n\nSo either it doesn't exist under that exact spelling, or it lives outside these repositories. If you have a hint — the language, the file it's used in, or "
+  },
+  {
+    "name": "explicit feature ref",
+    "question": "On the feature ref, where is its unique marker?",
+    "settled": true,
+    "firstResponseMs": 592,
+    "totalMs": 6566,
+    "sourceButtons": 10,
+    "expectSource": true,
+    "answer": "On the feature ref, where is its unique marker?\nGrounded answer\n· 5 sources\nCopy answer\n\nOn the feature branch of fixtures.test/archive, the unique marker is archive_marker, on the first line of src/legacy.ts:\n\nts\n// fixture_marker archive_marker\n\nIt sits on line 1 1, just above the legacy() export 2. feature is the only branch in that repo besides the default main (commit 648ade1), and the file is identical on both, so the marker is the same either way.\n\nFor context, the sibling fixtures each carry their own marker: atlas_marker in src/greet.ts 3, ledger_marker in src/Ledger.java 4, and worker_marker in src/worker.py 5.\n---\nOn the feature ref, where is its unique marker?Grounded answer· 5 sourcesCopy answerOn the feature branch of fixtures.test/archive, the unique marker is archive_marker, on the first line of src/legacy.ts:ts// fixture_marker archive_markerIt sits on line 1 1, just above the legacy() export 2. feature is the only branch in that repo besides the default main (commit 648ade1), and the file is identical on both, so the marker is the same either way.For context, the sibling fixtures each carry their own marker: atlas_marker in src/greet.ts 3, ledger_marker in src/Led"
+  }
+]

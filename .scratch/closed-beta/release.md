@@ -56,12 +56,19 @@ Full report: not committed (`.loop/logs/6c-langfuse-live.md` on the cycle host).
 
 Provider timeout, stream disconnect and reconnect without a duplicate turn, and stall recovery are covered by the slice 3 automated tests (in the green suite) and by the 2026-12-20 live drill on a separate Compose project (provider timeout, failed index, recovery, collector-down fail-open). They were not repeated live through the proxy in this slice.
 
+## Live Ask with a real model (2026-12-22)
+
+`live-ask.mjs` drives the browser UI on a disposable stack whose API takes `LLM_*` from the owner's `.env` through compose `env_file` (the loop never read it). Output: `live-ask-result.txt`. Each case settled in 4.6 to 7.1 s with the first response in 0.6 to 1.1 s. Greet citation: grounded answer naming `src/greet.ts` with source buttons. Absent symbol: abstained ("Not enough evidence to answer") with no source buttons. Explicit feature ref: grounded answer with sources, but it cited `fixtures.test/archive` `src/legacy.ts` on the feature ref rather than the atlas `feature.txt` the scripted case used; the question names no repository, so this is a valid reading, not a defect. Spend: three questions, well under $1.
+
+## Route load follow-up (2026-12-22)
+
+The machine was loaded by background scanners (Xprotect near 100% CPU, load average 4 to 10) during re-measurement, so the recorded 80.59 ms baseline could not be reproduced: the baseline commit itself measured 127 and 149 ms, the tip 150 and 160 ms (+11 to +23 ms). Deleting the UI proxy gave about 110 ms twice, but a later repeat read 155 to 242 ms, so the cause is not proven. First-load JS grew only 0.4%. As a low-risk mitigation the proxy no longer imports the OpenTelemetry SDK; it validates an incoming `traceparent` with the same rules and otherwise generates a fresh one (the UI process never exported spans). With it, three runs read 141, 142 and 166 ms against 150 and 160 ms before: a possible 10 to 20 ms gain inside the noise. A conclusive comparison needs a quiet machine; rerun `run-browser-baseline.sh` on the tip and on `c1c17c5` interleaved.
+
 ## Not verified
 
-- The three live browser Ask cases with a real provider model: the live provider key lives in the owner's `.env`, which the loop never reads, and the DeepInfra balance is $3.
 - Real ingress or staging overhead; the local Next.js proxy is the only ingress measured.
 - Restart of the API behind the proxy and live stream reconnect in this slice (tests and the earlier drill only).
 - Tempo and the OTEL collector carry metadata only; only the log search was checked.
 - A human review of a captured beta case; the dataset item was created through the API as a stand-in. The daily 86400-second loop of the expiry service (first run only). Retention applies to the Langfuse project; other sinks have no 30-day deletion.
-- Sibling eval repo changes are on a branch and not merged.
+- Sibling eval repo changes were merged into its main after consolidation.
 - Known earlier limits stand: concurrent-sync `lastSync` race, no API-to-worker trace link, Next.js advisory.

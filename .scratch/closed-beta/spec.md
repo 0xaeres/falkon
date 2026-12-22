@@ -124,3 +124,7 @@ Gate 1 for slice 6 approved by the owner on 2026-12-22, including the O3 regress
 ## Slice 6 result (2026-12-22)
 
 Parts 6a (expiry job, merged on the cycle branch `loop/closed-beta-s6`) and 6b (beta dataset export, sibling branch `loop/closed-beta-s6b`) built; 6c release verification written to `release.md`. ADR section 9 checks all pass; unverified items are listed there. O3 spend about $3.13 of the approved $5. Not merged to `main`, not pushed.
+
+## Slice 6 follow-up (2026-12-22)
+
+Owner reply at gate 2: route-load slowdown must be investigated; the loop runs the live Ask itself; staging ingress, API restart behind the proxy, Tempo metadata and a human-reviewed case may wait; merge everything including the eval branch. Done: live Ask ran on a real model (all three cases settled; evidence `live-ask-result.txt`); route-load cause not proven (machine noise), mitigation committed (proxy drops the OpenTelemetry SDK import). See `release.md`.
