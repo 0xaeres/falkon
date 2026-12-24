@@ -228,7 +228,9 @@ export async function getTokenFromConfig(token: Token): Promise<string> {
   if ("googleCloudSecret" in token) {
     const { SecretManagerServiceClient } = await import("@google-cloud/secret-manager");
     try {
-      const [res] = await new SecretManagerServiceClient().accessSecretVersion({ name: token.googleCloudSecret });
+      const client = new SecretManagerServiceClient();
+      await client.auth.getClient(); // first: failing inside the call, it also rejects promises the library drops, which ends the process
+      const [res] = await client.accessSecretVersion({ name: token.googleCloudSecret });
       if (!res.payload?.data) throw new Error(`Secret ${token.googleCloudSecret} not found.`);
       return res.payload.data.toString().trim();
     } catch (e) {
