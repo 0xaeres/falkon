@@ -23,6 +23,12 @@ const isUniqueViolation = (e: unknown) => (e as { code?: string } | null)?.code 
 
 const definitionOf = (include: string[], branches: Record<string, string>) => ({ include, ...(Object.keys(branches).length > 0 && { branches }) });
 
+/** The Repo columns the mappers in uiProduct.ts and `load` read; a new RepoFacts field is added here too. */
+const repoColumns = {
+  id: true, name: true, status: true, defaultBranch: true, headCommit: true, metadata: true, pushedAt: true, lastIndexedAt: true, indexRequestedAt: true, createdAt: true,
+  lastSyncOutcome: true, lastSyncAt: true, kbScannedCommit: true, kbExcluded: true, kbRequest: true, external_codeHostType: true, external_codeHostUrl: true,
+} as const;
+
 const KB_TTL_MS = 30_000;
 const KB_LOAD_MS = 2_000;
 
@@ -80,7 +86,7 @@ export class UiProductService {
   /** Loads everything the mappers need for `rows` in a fixed number of queries. */
   private async load(rows: { slug: string; name: string; definition: unknown; repoNames: string[]; connectionId: number | null; createdAt: Date; updatedAt: Date }[]) {
     const names = [...new Set(rows.flatMap(memberNames))];
-    const repos = await this.db.repo.findMany({ where: { name: { in: names }, kind: RepoKind.CODE } });
+    const repos = await this.db.repo.findMany({ where: { name: { in: names }, kind: RepoKind.CODE }, select: repoColumns });
     const conns = await this.db.connection.findMany({ where: { id: { in: rows.flatMap((r) => (r.connectionId === null ? [] : [r.connectionId])) } }, include: withCredential });
     const byConn = new Map<number, ConnectionRow>(conns.map((c) => [c.id, c]));
     // Latest scan per repo in two bounded queries (newest startedAt per repo, then those rows), whatever the history size.
@@ -95,10 +101,12 @@ export class UiProductService {
     const selected = kbCfg.repos === "all" ? undefined : scopeFor(kbCfg.repos).allows;
     const modelConfigured = !!(process.env.LLM_BASE_URL && process.env.LLM_API_KEY && process.env.LLM_MODEL);
     return rows.map((row) => {
-      const mine = repos.filter((r) => memberNames(row).includes(r.name)).map((r) => ({ ...r, scan: latest.get(r.id) ?? null }));
+      const members = memberNames(row);
+      const wanted = new Set(members);
+      const mine = repos.filter((r) => wanted.has(r.name)).map((r) => ({ ...r, scan: latest.get(r.id) ?? null }));
       const c = row.connectionId === null ? undefined : byConn.get(row.connectionId);
       // ponytail: a sync already running when the Product was edited can finish after the edit and briefly mark a new member Skipped until the queued sync ends; a syncStartedAt column would close that window. A Product with no connection never infers Skipped.
-      const facts = withPlaceholders(memberNames(row), mine, row.createdAt, !!c?.syncedAt && c.syncedAt > row.updatedAt && !c.syncError && !c.syncRequestedAt); // a sync that finished after the last edit, with none pending
+      const facts = withPlaceholders(members, mine, row.createdAt, !!c?.syncedAt && c.syncedAt > row.updatedAt && !c.syncError && !c.syncRequestedAt); // a sync that finished after the last edit, with none pending
       // A Product with no connection (made before /setup was the only way): its host is the code host of its first repo.
       const connection: ConnectionFacts | null = c
         ? { credentialId: c.credential?.id ?? null, host: c.credential?.host ?? (c.config as { url?: string }).url?.replace(/^https?:\/\//, "") ?? "github.com", syncError: c.syncError, syncRequestedAt: c.syncRequestedAt }

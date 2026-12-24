@@ -95,8 +95,9 @@ export function fakeEngineDb() {
       },
     },
     repo: {
-      async findMany(args: { where?: Where } = {}) {
-        return repos.filter((r) => matches(r, args.where)).map((r) => structuredClone(r));
+      async findMany(args: { where?: Where; select?: Row } = {}) {
+        const pick = (r: Row) => (args.select ? Object.fromEntries(Object.keys(args.select).map((k) => [k, r[k]])) : r);
+        return repos.filter((r) => matches(r, args.where)).map((r) => structuredClone(pick(r)));
       },
       async updateMany({ where, data }: { where: Where; data: Row }) {
         const hit = repos.filter((r) => matches(r, where));
@@ -111,9 +112,11 @@ export function fakeEngineDb() {
         chats.push(row);
         return structuredClone(row);
       },
-      async findMany({ where, orderBy, take }: { where?: Where; orderBy?: Row; take?: number } = {}) {
+      async findMany({ where, orderBy, skip = 0, take }: { where?: Where; orderBy?: Row | Row[]; skip?: number; take?: number } = {}) {
+        const keys = [orderBy ?? []].flat().flatMap((o) => Object.entries(o));
         const hit = chats.filter((c) => matches(c, where)).map((c) => structuredClone(c));
-        return (orderBy?.updatedAt === "desc" ? hit.sort((a, b) => b.updatedAt - a.updatedAt) : hit).slice(0, take);
+        hit.sort((a, b) => keys.reduce((n, [k, dir]) => n || (a[k] > b[k] ? 1 : a[k] < b[k] ? -1 : 0) * (dir === "desc" ? -1 : 1), 0));
+        return hit.slice(skip, take === undefined ? undefined : skip + take);
       },
       async findUnique({ where }: { where: Where }) {
         const c = chats.find((row) => matches(row, where));

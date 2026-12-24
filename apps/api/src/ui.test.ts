@@ -431,3 +431,25 @@ test("the products list and status routes make no code host call", async () => {
   await call("GET", "/ui/products/alpha/status");
   assert.deepEqual(hostCalls, before);
 });
+
+test("load selects repository columns, and payloads equal those built from full rows", async () => {
+  const db = fakeEngineDb();
+  const names = [APP, LIB, TOOL];
+  await db.product.create({ data: { slug: "cols", name: "Cols", definition: { include: names }, repoNames: names } }); // no connection: the host comes from the first repo row
+  const at = new Date("2026-01-02T00:00:00Z");
+  for (const name of [TOOL, APP, LIB])
+    db.addRepo(name, {
+      status: "INDEXED", headCommit: "abcdef0123", metadata: { codeHostMetadata: { github: { language: "Go" } } }, pushedAt: at, lastIndexedAt: at, createdAt: at, indexRequestedAt: at,
+      lastSyncOutcome: "unchanged", lastSyncAt: at, kbScannedCommit: "old", kbExcluded: name === LIB, kbRequest: "scan", external_codeHostType: name === TOOL ? "genericGitHost" : "github",
+    });
+  const service = () => new UiProductService(db.db, {} as never, () => 0, async () => knowledgeBaseSchema.parse({ enabled: true }));
+  const read = async () => [await service().get("cols"), await service().status("cols")];
+  const repo = db.db.repo as any;
+  const findMany = repo.findMany;
+  let select: Record<string, boolean> | undefined;
+  repo.findMany = async (args: any) => ((select = args.select), findMany(args));
+  const selected = await read();
+  repo.findMany = async (args: any) => findMany({ where: args.where });
+  assert.deepEqual(selected, await read());
+  assert.ok(select && !select.error, "columns are selected, unused ones left out");
+});
