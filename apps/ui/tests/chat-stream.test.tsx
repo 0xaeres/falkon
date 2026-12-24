@@ -69,8 +69,9 @@ test("a changed Product or a replaced message recomputes", () => {
   const toAnswers = stableAnswers();
   const first = toAnswers("p", messages);
   assert.equal(toAnswers("p", [...messages]), first);
+  assert.equal(toAnswers("q", messages)[0]!.productId, "q", "same messages, other Product");
+  toAnswers("p", messages);
   assert.deepEqual(toAnswers("p", answersToMessages([stored("a8")]) as UIMessage[]).map((a) => a.id), ["a8"], "same Product and length, other messages");
-  assert.equal(toAnswers("q", messages)[0]!.productId, "q");
   assert.deepEqual(toAnswers("p", answersToMessages([stored("a9")]) as UIMessage[]).map((a) => a.id), ["a9"]);
 });
 

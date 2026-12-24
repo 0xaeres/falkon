@@ -48,7 +48,7 @@ services:
   api:
     <<: *app
     # The esbuild bundle under plain node: tsx would add ~90 MB of loader and esbuild service.
-    # The small semi-space keeps memory under load about 40% lower at the same speed; no heap cap, so a heavy call cannot run out.
+    # The small semi-space keeps memory under load about 40% lower at the same speed. It does not limit the heap.
     command: node --max-semi-space-size=8 apps/api/dist/main.js
     env_file: [.env]
     environment:
