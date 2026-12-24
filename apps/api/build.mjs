@@ -1,18 +1,6 @@
 // Bundles the Nest app into dist/main.js so it runs under plain `node` (no tsx loader, no esbuild service at runtime).
-import fs from "node:fs";
-import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
-
-// Workspace sources locate files (JSON schemas) relative to import.meta.url; pin it to the source file, not dist/.
-const keepSourceUrl = {
-  name: "keep-source-url",
-  setup(b) {
-    b.onLoad({ filter: /\/packages\/[^/]+\/src\/.*\.ts$/ }, ({ path }) => {
-      const source = fs.readFileSync(path, "utf8");
-      return { contents: source.replaceAll("import.meta.url", JSON.stringify(pathToFileURL(path).href)), loader: "ts" };
-    });
-  },
-};
+import { keepSourceUrl } from "../../scripts/esbuild-keep-source-url.mjs";
 
 await build({
   entryPoints: ["src/main.ts", "src/betaAccount.ts"],
