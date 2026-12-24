@@ -23,8 +23,9 @@ export function withoutDiagrams(messages: unknown): Message[] | null {
 }
 
 export async function pruneDiagrams(db: Pick<PrismaClient, "chat">, productId: string) {
-  const recent = await db.chat.findMany({ where: { productId }, orderBy: { updatedAt: "desc" }, take: KEEP_DIAGRAM_THREADS + SWEEP, select: { id: true, messages: true, updatedAt: true } });
-  for (const chat of recent.slice(KEEP_DIAGRAM_THREADS)) {
+  // id breaks updatedAt ties, so every run keeps the same threads.
+  const older = await db.chat.findMany({ where: { productId }, orderBy: [{ updatedAt: "desc" }, { id: "desc" }], skip: KEEP_DIAGRAM_THREADS, take: SWEEP, select: { id: true, messages: true, updatedAt: true } });
+  for (const chat of older) {
     const messages = withoutDiagrams(chat.messages);
     // updatedAt is set to its own value: pruning must not make an old thread the newest.
     if (messages) await db.chat.update({ where: { id: chat.id }, data: { messages: messages as object[], updatedAt: chat.updatedAt } }).catch((e: { code?: string }) => {
