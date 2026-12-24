@@ -26,6 +26,7 @@ RUN pnpm install --frozen-lockfile \
 # Runtime dependencies stage: the api and backend (with db, shared, contracts) from the same frozen lockfile, without the ui.
 # tsx (the scripts run in the backend container) and the Prisma CLI (schema push) are dev dependencies needed at runtime, so they stay; the other
 # dev-only packages (TypeScript, type definitions, the Lezer generator) are deleted with their links.
+# next is only an optional peer of better-auth, for a helper the api does not use; it and sharp go too (the ui's standalone output has its own copies).
 FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS deps
 RUN corepack enable
 WORKDIR /app
@@ -40,6 +41,7 @@ COPY packages/db/prisma packages/db/prisma
 RUN pnpm install --frozen-lockfile --filter "@falkon/api..." --filter "@falkon/backend..." \
  && pnpm --filter @falkon/db generate \
  && rm -rf node_modules/.pnpm/typescript@* node_modules/.pnpm/@types+* node_modules/.pnpm/@lezer+generator@* \
+    node_modules/.pnpm/next@* node_modules/.pnpm/@next+* node_modules/.pnpm/sharp@* node_modules/.pnpm/@img+* \
  && find . -type l -exec sh -c 'for l; do [ -e "$l" ] || rm "$l"; done' _ {} +
 
 # Runtime stage: dependencies, backend/db/shared/contracts sources (the bundles read files from packages, tsx runs the scripts), the api and backend bundles and the ui standalone output.
