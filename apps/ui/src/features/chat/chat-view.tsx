@@ -41,6 +41,8 @@ import {
   isWide,
   preview,
   restoreText,
+  settledMessages,
+  stableAnswers,
   stopOnServer,
   subscribeWide,
 } from "./lib/answer";
@@ -131,13 +133,21 @@ function ChatSession({
     resume: !!threadId,
     onError: (error) => onError.current?.(error),
     onFinish: (done) => finished.current?.(done),
+    // At most about 20 redraws a second while streaming. Status and errors are not delayed.
+    experimental_throttle: 50,
   });
+  // The rendered `chat.messages` can trail the chat by one throttle wait; the setter reads it as it is now.
+  const liveMessages = () => {
+    let live = chat.messages;
+    chat.setMessages((messages) => (live = messages));
+    return live;
+  };
   // A dropped connection does not end the answer: the watchdog resumes it until it ends or Stop.
   const watch = useResumeWatchdog({
     resume: () => chat.resumeStream({ body: { threadId: target.current } }),
-    drop: () => chat.setMessages(dropIncomplete(chat.messages)),
+    drop: () => chat.setMessages(dropIncomplete),
     answers: () =>
-      messagesToAnswers(product.id, dropIncomplete(chat.messages)).length,
+      messagesToAnswers(product.id, dropIncomplete(liveMessages())).length,
     settle: (before) =>
       settleThread(
         () => api.thread(keys.thread(product.id, target.current!)),
@@ -150,7 +160,7 @@ function ChatSession({
       ),
     giveUp: () =>
       finished.current?.({
-        messages: dropIncomplete(chat.messages),
+        messages: dropIncomplete(liveMessages()),
         isAbort: false,
         isError: true,
       }),
@@ -201,19 +211,10 @@ function ChatSession({
   // Working: asking, or waiting for the answer parts, which arrive just before the stream ends.
   const working = (creating || inFlight || watch.reconnecting) && !arrived;
   const busy = creating || inFlight || watch.reconnecting;
-  const settled =
-    inFlight && !arrived
-      ? chat.messages.slice(
-          0,
-          lastMessage?.role === "assistant" &&
-            chat.messages.at(-2)?.role === "user"
-            ? -2
-            : -1,
-        )
-      : chat.messages;
-  const answers = useMemo(
-    () => messagesToAnswers(product.id, settled),
-    [product.id, settled],
+  const [toAnswers] = useState(() => stableAnswers());
+  const answers = toAnswers(
+    product.id,
+    settledMessages(chat.messages, inFlight && !arrived),
   );
   const streamText = working ? preview(lastMessage) : "";
   const filesRead =

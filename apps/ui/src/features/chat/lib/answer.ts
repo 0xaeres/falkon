@@ -1,10 +1,38 @@
 import type { UIMessage } from "ai";
-import { rewriteFileRefs, type Answer } from "@falkon/contracts";
+import {
+  messagesToAnswers,
+  rewriteFileRefs,
+  type Answer,
+} from "@falkon/contracts";
 import { ApiError, api } from "@/lib/api/client";
 
 const ANSWER_TAG = "<!--answer-->";
 export const hasAnswer = (message?: UIMessage) =>
   !!message?.parts.some((part) => part.type === "data-answer");
+/** The messages that hold finished answers: while one is still streaming, its turn is left out. */
+export const settledMessages = (messages: UIMessage[], streaming: boolean) =>
+  streaming
+    ? messages.slice(
+        0,
+        messages.at(-1)?.role === "assistant" &&
+          messages.at(-2)?.role === "user"
+          ? -2
+          : -1,
+      )
+    : messages;
+/** `messagesToAnswers` that returns the same list while it is given the same message objects: every chunk makes a new array, not new finished messages. */
+export const stableAnswers = (compute = messagesToAnswers) => {
+  let seen: { id: string; messages: UIMessage[]; answers: Answer[] } | undefined;
+  return (id: string, messages: UIMessage[]) => {
+    if (
+      seen?.id !== id ||
+      seen.messages.length !== messages.length ||
+      messages.some((message, i) => message !== seen!.messages[i])
+    )
+      seen = { id, messages, answers: compute(id, messages) };
+    return seen.answers;
+  };
+};
 /** The streaming preview: the text after the answer tag, references as [n], a half-written reference hidden. */
 export const preview = (message?: UIMessage) => {
   const text =
