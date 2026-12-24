@@ -81,6 +81,7 @@
 
   --animate-wing: wing-sweep 1.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
   --animate-blink: blink 0.9s ease-in-out infinite;
+  --animate-shimmer: shimmer 2s linear infinite;
 }
 
 @layer base {
@@ -320,6 +321,14 @@
   40% {
     opacity: 1;
     transform: translateX(1.5px);
+  }
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% center;
+  }
+  to {
+    background-position: 0% center;
   }
 }
 @keyframes blink {
