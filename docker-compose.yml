@@ -21,7 +21,8 @@ services:
   backend:
     <<: *app
     build: { context: ., dockerfile: docker/Dockerfile }
-    command: sh -c "pnpm --filter @falkon/db push && pnpm --filter @falkon/backend start"
+    # exec: node replaces the shell as PID 1 and receives SIGTERM. cd: relative path env vars resolve from apps/backend.
+    command: sh -c "pnpm --filter @falkon/db push && cd apps/backend && exec node dist/index.js"
     env_file: [.env]
     environment:
       DATABASE_URL: postgresql://falkon:falkon@postgres:5432/falkon

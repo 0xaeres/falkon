@@ -10,7 +10,7 @@ RUN git clone https://github.com/sourcegraph/zoekt /src && git -C /src checkout 
 WORKDIR /src
 RUN go build -o /out/ ./cmd/zoekt-webserver ./cmd/zoekt-git-index
 
-# Build stage: full frozen install (dev dependencies included), then the api bundle and the ui standalone output.
+# Build stage: full frozen install (dev dependencies included), then the api and backend bundles and the ui standalone output.
 FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS build
 RUN corepack enable
 WORKDIR /app
@@ -18,12 +18,13 @@ COPY . .
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter @falkon/db generate \
  && pnpm --filter @falkon/api build \
+ && pnpm --filter @falkon/backend build \
  && pnpm --filter @falkon/ui build \
  && cp -r apps/ui/.next/static apps/ui/.next/standalone/apps/ui/.next/static \
  && cp -r apps/ui/public apps/ui/.next/standalone/apps/ui/public
 
 # Runtime dependencies stage: the api and backend (with db, shared, contracts) from the same frozen lockfile, without the ui.
-# tsx and the Prisma CLI are dev dependencies the backend command needs at runtime, so they stay; the other
+# tsx (the scripts run in the backend container) and the Prisma CLI (schema push) are dev dependencies needed at runtime, so they stay; the other
 # dev-only packages (TypeScript, type definitions, the Lezer generator) are deleted with their links.
 FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f AS deps
 RUN corepack enable
@@ -41,7 +42,7 @@ RUN pnpm install --frozen-lockfile --filter "@falkon/api..." --filter "@falkon/b
  && rm -rf node_modules/.pnpm/typescript@* node_modules/.pnpm/@types+* node_modules/.pnpm/@lezer+generator@* \
  && find . -type l -exec sh -c 'for l; do [ -e "$l" ] || rm "$l"; done' _ {} +
 
-# Runtime stage: dependencies, backend/db/shared/contracts sources (tsx runs them), the api bundle and the ui standalone output.
+# Runtime stage: dependencies, backend/db/shared/contracts sources (the bundles read files from packages, tsx runs the scripts), the api and backend bundles and the ui standalone output.
 FROM node:24-alpine@sha256:44fce696f38ba8c987c4db89954051000bbd05ffd8d8659ba15ed4a8602e937f
 RUN apk add --no-cache git ctags && corepack enable
 COPY --from=zoekt /out/ /usr/local/bin/
@@ -49,12 +50,13 @@ COPY --from=zoekt /out/ /usr/local/bin/
 COPY --from=zoekt /src/LICENSE /usr/share/licenses/zoekt/LICENSE
 WORKDIR /app
 COPY --from=deps /app ./
-# The backend command runs `pnpm`, so fetch the pinned version now rather than at first start.
+# The backend command runs `pnpm` for the schema push, so fetch the pinned version now rather than at first start.
 RUN pnpm --version
 COPY tsconfig.base.json ./
 COPY apps/backend apps/backend
 COPY packages packages
 COPY scripts/seed-product.ts scripts/
 COPY --from=build /app/apps/api/dist apps/api/dist
+COPY --from=build /app/apps/backend/dist apps/backend/dist
 COPY --from=build /app/apps/ui/.next/standalone apps/ui/.next/standalone
 ENV NODE_ENV=production DATA_DIR=/data CTAGS_COMMAND=ctags
