@@ -616,9 +616,11 @@ const listCommits = define({
     const args = [`--max-count=${perPage}`, ...(skip > 0 ? [`--skip=${skip}`] : []), ...Object.entries(filters).map(flag), ref, ...(path ? ["--", path] : [])];
     const count = ["rev-list", "--count", ref, ...Object.entries(filters).map(flag), ...(path ? ["--", path] : [])];
     try {
-      const g = git(r);
-      const log = await g.log(args);
-      const totalCount = Number.parseInt((await g.raw(count)).trim(), 10);
+      // an instance each: one simple-git instance queues its commands, and a failed one fails those behind it
+      const counted = git(r).raw(count);
+      counted.catch(() => undefined); // awaited below, after the log, whose error wins and does not wait for the count
+      const log = await git(r).log(args);
+      const totalCount = Number.parseInt((await counted).trim(), 10);
       return {
         output: JSON.stringify({
           commits: log.all.map((c) => ({ hash: c.hash, date: c.date, message: c.message, refs: c.refs, body: c.body, authorName: c.author_name, authorEmail: c.author_email })),
