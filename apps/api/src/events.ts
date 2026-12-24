@@ -1,6 +1,6 @@
 import { Controller, Get, HttpException, Inject, Param, Req, Res } from "@nestjs/common";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { productEventSchemas, type ProductEventName } from "@falkon/contracts";
+import { productEventSchemas, type ProductEventName, type Status } from "@falkon/contracts";
 import type { Signals } from "@falkon/shared";
 import { threadOwner } from "./beta";
 import { error } from "./request";
@@ -39,9 +39,12 @@ export class ProductEvents {
     private readonly keepaliveMs = 25_000,
   ) {}
 
-  private async read(audience: string): Promise<State> {
+  /** `statuses` holds one flush's status reads by slug, so a Product's status is computed once however many owners watch it. */
+  private async read(audience: string, statuses = new Map<string, Promise<Status>>()): Promise<State> {
     const [slug, owner] = JSON.parse(audience) as [string, string?];
-    const [status, threads] = await Promise.all([this.ui.status(slug), this.threads.list(slug, owner ?? undefined)]);
+    const shared = statuses.get(slug) ?? this.ui.status(slug);
+    statuses.set(slug, shared);
+    const [status, threads] = await Promise.all([shared, this.threads.list(slug, owner ?? undefined)]);
     return { status: JSON.stringify(productEventSchemas.status.parse(status)), threads: JSON.stringify(productEventSchemas.threads.parse(threads)) };
   }
 
@@ -102,7 +105,8 @@ export class ProductEvents {
     try {
       do {
         this.dirty = false;
-        await Promise.all([...this.watchers.keys()].map((slug) => this.refresh(slug)));
+        const statuses = new Map<string, Promise<Status>>();
+        await Promise.all([...this.watchers.keys()].map((slug) => this.refresh(slug, statuses)));
         await new Promise((resolve) => setTimeout(resolve, this.windowMs).unref());
       } while (this.dirty && this.watchers.size);
     } finally {
@@ -110,10 +114,10 @@ export class ProductEvents {
     }
   }
 
-  private async refresh(slug: string) {
+  private async refresh(slug: string, statuses: Map<string, Promise<Status>>) {
     let state: State;
     try {
-      state = await this.read(slug);
+      state = await this.read(slug, statuses);
     } catch (e) {
       // A deleted Product ends its streams; any other failure keeps them open for the next signal.
       if (gone(e)) for (const w of [...(this.watchers.get(slug) ?? [])]) (this.remove(slug, w), w.sink.end());

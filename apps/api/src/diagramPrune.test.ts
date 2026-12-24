@@ -28,3 +28,28 @@ test("only the newest threads of a Product keep diagrams; order and other Produc
   const q = JSON.stringify(chats.find((c) => c.id === made[0])!.messages);
   assert.match(q, /archify/);
 });
+
+test("the newest threads are not read at all", async () => {
+  const { db } = fakeEngineDb();
+  for (let i = 0; i < KEEP_DIAGRAM_THREADS + 2; i++) await db.chat.create({ data: { id: `c${i}`, productId: "p", messages: messages(), updatedAt: new Date(1_000_000 + i * 1000) } });
+  const read: string[] = [];
+  const findMany = db.chat.findMany.bind(db.chat);
+  db.chat.findMany = (async (args: never) => {
+    const rows = await findMany(args);
+    read.push(...rows.map((r) => r.id));
+    return rows;
+  }) as never;
+  await pruneDiagrams(db, "p");
+  assert.deepEqual(read, ["c1", "c0"]);
+});
+
+test("threads with equal updatedAt are kept by id, whatever order the store returns them in", async () => {
+  const { db, chats } = fakeEngineDb();
+  for (const id of ["c3", "c0", "c6", "c1", "c5", "c2", "c4"]) await db.chat.create({ data: { id, productId: "p", messages: messages(), updatedAt: new Date(1_000_000) } });
+  const pruned = () => chats.filter((c) => !JSON.stringify(c.messages).includes("data-diagram")).map((c) => c.id).sort();
+  await pruneDiagrams(db, "p");
+  assert.deepEqual(pruned(), ["c0", "c1"]);
+  chats.reverse();
+  await pruneDiagrams(db, "p");
+  assert.deepEqual(pruned(), ["c0", "c1"]);
+});

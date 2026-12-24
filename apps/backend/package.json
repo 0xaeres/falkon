@@ -7,10 +7,13 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "typecheck": "tsc -p .",
-    "test": "node --import tsx --test src/*.test.ts"
+    "test": "node --import tsx --test src/*.test.ts",
+    "build": "node build.mjs"
   },
   "dependencies": {
+    "@google-cloud/secret-manager": "6.1.1",
     "@octokit/rest": "21.1.1",
+    "@prisma/client": "^6.2.0",
     "@falkon/db": "workspace:*",
     "@falkon/shared": "workspace:*",
     "bullmq": "^5.34.0",
@@ -24,6 +27,7 @@
     "@types/git-url-parse": "^16.0.2",
     "@types/micromatch": "^4.0.10",
     "@types/node": "^22.0.0",
+    "esbuild": "0.28.2",
     "tsx": "^4.19.0",
     "typescript": "^5.7.0"
   }

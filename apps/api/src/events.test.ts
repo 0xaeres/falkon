@@ -268,3 +268,63 @@ test("HTTP: GET /ui/products/:slug/events streams state with event-stream header
     await app.close();
   }
 });
+
+test("ten owners on one Product: one status computation per refresh, each owner its own thread list", async () => {
+  mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const w = world(["alpha"]);
+  let round = "a";
+  const listed: string[] = [];
+  const threads = { list: async (_: string, owner: string) => (listed.push(owner), [thread(`${round}-${owner}`)]) } as never;
+  const signals = memorySignals();
+  const events = new ProductEvents(w.ui, threads, signals);
+  const owners = Array.from({ length: 10 }, (_, i) => `o${i}`);
+  const sinks = owners.map(() => sink());
+  for (const [i, owner] of owners.entries()) await events.open("alpha", sinks[i]!.sink, () => {}, owner);
+  assert.equal(w.calls.status.get("alpha"), 10, "each open reads fresh");
+
+  for (const [refresh, sentence] of [["b", "second"], ["c", "third"]] as const) {
+    w.calls.status.clear();
+    listed.length = 0;
+    for (const s of sinks) s.out.frames.length = 0;
+    round = refresh;
+    w.state.get("alpha")!.sentence = sentence;
+    signals.changed();
+    await settle();
+    assert.equal(w.calls.status.get("alpha"), 1);
+    assert.deepEqual([...listed].sort(), owners);
+    for (const [i, owner] of owners.entries()) {
+      assert.deepEqual(names(sinks[i]!.out.frames), ["event: status", "event: threads"]);
+      assert.match(sinks[i]!.out.frames[0]!, new RegExp(`"sentence":"${sentence}"`));
+      assert.deepEqual(JSON.parse(sinks[i]!.out.frames[1]!.split("data: ")[1]!), [thread(`${refresh}-${owner}`)]);
+    }
+    mock.timers.tick(WINDOW);
+    await settle();
+  }
+});
+
+test("one Product's status failing or deleted affects only its own streams, for every owner", async () => {
+  mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
+  const w = world();
+  let failure: Error | undefined;
+  const ui = { status: (slug: string) => (failure && slug === "alpha" ? Promise.reject(failure) : (w.ui as any).status(slug)) } as never;
+  const signals = memorySignals();
+  const events = new ProductEvents(ui, w.threads, signals);
+  const [a1, a2, b] = [sink(), sink(), sink()];
+  await events.open("alpha", a1.sink, () => {}, "one");
+  await events.open("alpha", a2.sink, () => {}, "two");
+  await events.open("beta", b.sink, () => {}, "one");
+  for (const s of [a1, a2, b]) s.out.frames.length = 0;
+
+  failure = new Error("db down");
+  w.state.get("beta")!.sentence = "beta moved";
+  signals.changed();
+  await settle();
+  assert.deepEqual([a1.out.ended, a2.out.ended, b.out.ended], [false, false, false]);
+  assert.deepEqual([a1.out.frames, a2.out.frames, names(b.out.frames)], [[], [], ["event: status"]]);
+
+  failure = error(404, "NOT_FOUND", "Product not found.");
+  mock.timers.tick(WINDOW);
+  signals.changed();
+  await settle();
+  assert.deepEqual([a1.out.ended, a2.out.ended, b.out.ended], [true, true, false]);
+});

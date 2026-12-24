@@ -3,7 +3,7 @@ import micromatch from "micromatch";
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import { prisma, ConnectionSource, RepoKind, RepoStatus, ScanStatus } from "@falkon/db";
-import { DEFAULT_SETTINGS, env, gitDirOf, loadConfig, openCredential, parseTicketKeys, postgresProvenanceStore, redisSignals, repoGitDir, repoPath, resolveEnvironmentOverrides, setCredentialResolver, type Config, type SyncState } from "@falkon/shared";
+import { DEFAULT_SETTINGS, env, gitDirOf, loadConfig, openCredential, parseTicketKeys, postgresProvenanceStore, redisSignals, repoGitDir, repoPath, resolveEnvironmentOverrides, setCredentialResolver, type Config } from "@falkon/shared";
 import type { RepoMetadata } from "./connectors";
 import { credentialsFor } from "./credentials";
 import { cloneOrFetch, git, localDefaultBranch, repoStats, sortedRefs, upsertGitConfig } from "./git";
@@ -14,7 +14,8 @@ import { oncePlusFollowUp } from "./oncePlusFollowUp";
 import { indexFingerprint, shouldSkipIndex } from "./indexFingerprint";
 import { kbModelReady, kbSelected, runKnowledgeScan } from "./kb/scan";
 import { importDiscussions, snapshotSource } from "./discussions";
-import { discussionConnection, planDiscussionSync, runDiscussionJob } from "./discussionSchedule";
+import { discussionConnection, runDiscussionJob } from "./discussionSchedule";
+import { discussionTick, kbTick } from "./ticks";
 import { githubSource, githubTransport } from "./githubDiscussions";
 import { announceJobs, coalesce } from "./requests";
 import { startMetricsListener } from "./queueMetrics";
@@ -298,23 +299,6 @@ const syncWorker = new Worker<SyncJobData>(
   { connection, concurrency: 1, lockDuration: 10 * 60_000 },
 );
 
-const narrowState = <T extends { status: string; access: string }>(s: T) => ({ ...s, status: s.status as SyncState["status"], access: s.access as SyncState["access"] });
-
-/** Enqueues the repositories due for a live sync, a bounded number per tick, oldest run first. */
-async function discussionTick() {
-  if (discussionSource) return;
-  const repos = await prisma.repo.findMany({
-    where: { kind: RepoKind.CODE, status: RepoStatus.INDEXED, headCommit: { not: null } },
-    select: { id: true, headCommit: true, connections: { select: { connection: { select: { config: true } } } } },
-  });
-  const states = new Map((await prisma.discussionSyncState.findMany({ where: { repoId: { in: repos.map((r) => r.id) } }, select: { repoId: true, status: true, lastRunAt: true, waitUntil: true, access: true, reconciledAt: true } })).map((s) => [s.repoId, s]));
-  const jobs = planDiscussionSync(
-    repos.map((r) => ({ id: r.id, indexed: true, headCommit: r.headCommit, connections: r.connections.map((c) => c.connection), state: states.get(r.id) && narrowState(states.get(r.id)!) })),
-    { now: new Date(), intervalMs: settings.discussionSyncIntervalMs, reconcileMs: settings.discussionReconcileIntervalMs, snapshot: false },
-  );
-  for (const j of jobs) await syncQueue.add("sync", jobData({ repoId: j.repoId, reconcile: j.reconcile }), { jobId: j.jobId });
-}
-
 // ---- knowledge base ---------------------------------------------------------------
 
 const kbQueue = new Queue<{ repoId: number; manual: boolean }>("kb-scan", {
@@ -361,26 +345,6 @@ async function kbRequests(): Promise<number> {
   return taken;
 }
 
-/** Schedules due scans; requests are taken by `claimRequests` (from `scheduleTick`). */
-async function kbTick() {
-  if (!cfg) return;
-  const kbCfg = cfg.knowledgeBase;
-  const now = Date.now();
-  const modelReady = !kbCfg.enabled || kbModelReady();
-  // knowledge repos whose new commits were never indexed (e.g. a crash between a scan and its hand-off)
-  for (const k of await prisma.repo.findMany({ where: { kind: RepoKind.KNOWLEDGE, status: RepoStatus.PENDING } })) {
-    await enqueueIndex(k.id);
-  }
-  for (const r of await prisma.repo.findMany({ where: { kind: RepoKind.CODE } })) {
-    if (r.kbRequest) continue; // a request held back (no model yet, delete behind a running scan) waits as before
-    if (!modelReady || !kbSelected(kbCfg, r) || r.status !== RepoStatus.INDEXED || !r.headCommit || r.kbScannedCommit === r.headCommit) continue;
-    const last = await prisma.knowledgeScan.findFirst({ where: { repoId: r.id }, orderBy: { startedAt: "desc" } });
-    if (last?.status === ScanStatus.RUNNING) continue;
-    if (last && now - last.startedAt.getTime() < kbCfg.refreshIntervalHours * 3_600_000) continue;
-    await kbQueue.add("scan", jobData({ repoId: r.id, manual: false }), { jobId: `kb-${r.id}-${r.headCommit}` });
-  }
-}
-
 let configTimer: NodeJS.Timeout | undefined;
 /** A changed config.json triggers a resync, debounced: editors write in several steps. */
 function watchConfig() {
@@ -406,8 +370,15 @@ syncAllConnections()
 prisma.knowledgeScan
   .updateMany({ where: { status: ScanStatus.RUNNING }, data: { status: ScanStatus.FAILED, error: "interrupted by restart", finishedAt: new Date() } })
   .catch((e) => console.error("scan cleanup failed:", e));
-setInterval(() => discussionTick().catch((e) => console.error("discussion tick failed:", e)), 30_000);
-setInterval(() => kbTick().catch((e) => console.error("kb tick failed:", e)), 30_000);
+setInterval(() => {
+  // a snapshot directory wins over the live sync
+  if (discussionSource) return;
+  discussionTick(prisma, settings, (data, jobId) => syncQueue.add("sync", jobData(data), { jobId })).catch((e) => console.error("discussion tick failed:", e));
+}, 30_000);
+setInterval(() => {
+  if (!cfg) return;
+  kbTick(prisma, cfg.knowledgeBase, kbModelReady, enqueueIndex, (repoId, jobId) => kbQueue.add("scan", jobData({ repoId, manual: false }), { jobId })).catch((e) => console.error("kb tick failed:", e));
+}, 30_000);
 announceJobs([connWorker, worker, discussionWorker, syncWorker, kbWorker], signals);
 signals.onRequest(claimRequests);
 const stopMetrics = startMetricsListener(

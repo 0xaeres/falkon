@@ -36,6 +36,12 @@ export async function fanOut<T, R>(
   return { done: slots.filter((s): s is [T, R] => !!s), late: run.filter((x) => late.includes(x)), overCap: items.length - run.length };
 }
 
+/**
+ * A copy with strings of its own, for what a fan-out callback keeps of git's output: V8 holds the whole output (up to 4 MiB
+ * a repository) alive behind any substring of it.
+ */
+const detach = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+
 // ---- shared argument handling ----
 
 const t = text as Record<string, { description: string; params: Record<string, string> }>;
@@ -108,17 +114,19 @@ async function pickRepos(requested: string[] | undefined, ctx: ToolContext, lim:
   const visible = (await ctx.deps.listRepos({ sort: "name", direction: "asc" })).filter((r) => ctx.scope.allows(r.name));
   const wanted = [...new Set(requested ?? (ctx.selectedRepos?.length ? ctx.selectedRepos : undefined) ?? visible.map((r) => r.name))];
   const names = wanted.slice(0, lim.repos);
+  const listed = new Map(visible.map((r) => [r.name, r]));
   const gaps: string[] = wanted.length > names.length ? [`${wanted.length - names.length} repositories skipped: at most ${lim.repos} are read per call`] : [];
   const repos: ToolRepo[] = [];
   for (const n of names) {
-    const r = ctx.scope.allows(n) ? await ctx.deps.getRepo(n) : undefined;
+    // only a name the list lacks (a knowledge repository, or none at all) needs its own lookup
+    const r = ctx.scope.allows(n) ? listed.get(n) ?? await ctx.deps.getRepo(n) : undefined;
     if (r) repos.push(r); else gaps.push(notFound(n));
   }
   return { names, repos, gaps };
 }
 
 /** What a stopped or failed git run means for the answer, or nothing when it ended well. */
-function runGap(name: string, g: GitRun, lim: Lim, what = "its commits") {
+function runGap(name: string, g: Pick<GitRun, "limit" | "code">, lim: Lim, what = "its commits") {
   if (g.limit === "time") return `${name}: timed out after ${lim.repoMs / 1000} seconds; ${what} may be missing`;
   if (g.limit === "bytes") return `${name}: output cut at ${lim.repoBytes} bytes; ${what} may be missing`;
   if (g.code !== 0) return `${name}: git could not read the requested revisions`;
@@ -200,10 +208,10 @@ const searchCommits = define({
       const g = await runGit(r.path, argv, { maxBytes: lim.repoBytes, timeoutMs });
       const parts = g.stdout.split("\0");
       parts.pop(); // after the last NUL: empty when git finished, a partial record when it was cut
-      return { g, commits: parts.filter(Boolean).map((rec) => parseCommit(r.name, rec, tickets(ctx))) };
+      return { limit: g.limit, code: g.code, commits: detach(parts.filter(Boolean).map((rec) => parseCommit(r.name, rec, tickets(ctx)))) };
     }, lim);
     const all = [];
-    for (const [r, { g, commits }] of ran.done) {
+    for (const [r, { commits, ...g }] of ran.done) {
       const gap = runGap(r.name, g, lim);
       if (gap) gaps.push(gap);
       all.push(...commits);
@@ -268,10 +276,10 @@ const searchDiffs = define({
       const g = await runGit(r.path, argv, { maxBytes: lim.repoBytes, timeoutMs });
       const recs = g.stdout.split(/^\x01/m).slice(1);
       if (g.limit) recs.pop(); // a cut run ends inside a record
-      return { g, commits: recs.map((rec) => parseDiffRecord(r.name, rec, needles, side)).filter((c) => c !== undefined) };
+      return { limit: g.limit, code: g.code, commits: detach(recs.map((rec) => parseDiffRecord(r.name, rec, needles, side)).filter((c) => c !== undefined)) };
     }, lim);
     const all = [];
-    for (const [r, { g, commits }] of ran.done) {
+    for (const [r, { commits, ...g }] of ran.done) {
       const gap = runGap(r.name, g, lim);
       if (gap) gaps.push(gap);
       all.push(...commits);
@@ -695,13 +703,13 @@ const listContributors = define({
         id.commits++;
         ids.set(l, id);
       }
-      return { g, empty, ids: [...ids.values()] };
+      return { limit: g.limit, code: g.code, empty, ids: detach([...ids.values()]) };
     }, lim);
     const totals = new Map<string, { name: string; email: string; commits: number }>(), perRepo: { repo: string; commits: number; ids: { name: string; email: string; commits: number }[] }[] = [];
     const noCommits: string[] = [];
     let counted = 0;
     const order = (x: { commits: number; name: string; email: string }, y: typeof x) => y.commits - x.commits || x.name.localeCompare(y.name) || x.email.localeCompare(y.email);
-    for (const [r, { g, empty, ids }] of ran.done) {
+    for (const [r, { empty, ids, ...g }] of ran.done) {
       if (empty) { noCommits.push(r.name); continue; }
       const gap = runGap(r.name, g, lim);
       if (gap) gaps.push(gap);
