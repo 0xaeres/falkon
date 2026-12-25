@@ -1,9 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Falkon">
-  <rect width="120" height="120" rx="28" fill="#0A0A0A"/>
-  <rect x="0.5" y="0.5" width="119" height="119" rx="27.5" fill="none" stroke="#3F3F46"/>
-  <g transform="translate(28 28)" fill="#FAFAFA">
-    <path d="M10 10h44l-9 12H10z"/>
-    <path d="M10 27h30l-9 12H10z"/>
-    <path d="M10 44h16l-9 10H10z"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="Falkon">
+  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16283c"/><stop offset=".62" stop-color="#244a5e"/><stop offset=".92" stop-color="#b98f5c"/><stop offset="1" stop-color="#f3a874"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="url(#g)"/>
+  <g transform="translate(20 19) scale(1.83)"><path fill="#fbf6ea" fill-rule="evenodd" d="M1 4h23c9 0 15 6 16 13q7 2 7 12l-9-4-25 20 8-21L1 4Zm25 10 6 6 3-6Z"/><path fill="#f6d58e" d="m1 19 15 3-6 15z"/></g>
 </svg>

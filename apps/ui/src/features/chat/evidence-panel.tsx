@@ -131,7 +131,7 @@ export default function EvidencePanel({
                 key={source.id}
                 value={String(source.id)}
                 aria-label={`Source ${source.id}: ${source.repository}`}
-                className="min-w-8 font-mono text-xs data-[state=on]:border-info-strong data-[state=on]:bg-info-strong data-[state=on]:text-white"
+                className="min-w-8 font-mono text-xs data-[state=on]:border-info-strong data-[state=on]:bg-info-strong data-[state=on]:text-foreground"
               >
                 {source.id}
               </ToggleGroupItem>
@@ -248,7 +248,7 @@ export default function EvidencePanel({
                   className={cn(
                     "grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-input bg-secondary px-1 font-mono text-[0.6875rem]",
                     source.id === evidence.id &&
-                      "border-info-strong bg-info-strong text-white",
+                      "border-info-strong bg-info-strong text-foreground",
                   )}
                 >
                   {source.id}

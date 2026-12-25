@@ -8,12 +8,10 @@ import { Button } from "./button";
 export type Tone = "green" | "blue" | "amber" | "red" | "";
 
 const DOT: Record<Tone, string> = {
-  green:
-    "bg-success shadow-[0_0_0_3px_color-mix(in_srgb,var(--success)_18%,transparent)]",
-  blue: "bg-info shadow-[0_0_0_3px_color-mix(in_srgb,var(--info)_22%,transparent)] animate-blink",
-  amber:
-    "bg-warning shadow-[0_0_0_3px_color-mix(in_srgb,var(--warning)_18%,transparent)]",
-  red: "bg-destructive shadow-[0_0_0_3px_color-mix(in_srgb,var(--destructive)_18%,transparent)]",
+  green: "bg-success",
+  blue: "bg-info animate-blink",
+  amber: "bg-warning",
+  red: "bg-destructive",
   "": "bg-faint",
 };
 /** A state colour; always rendered next to its label. */
@@ -77,7 +75,7 @@ export function PageHeader({
   return (
     <header className="col-span-12 flex flex-wrap items-end justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-2xl leading-tight font-semibold tracking-[-0.02em] text-balance">
+        <h1 className="display text-2xl leading-tight">
           {title}
         </h1>
         {description && (
@@ -111,7 +109,7 @@ export function Page({
   );
 }
 
-/** Route-level boot only: the Falkon mark, wings sweeping. Containers use content-shaped skeletons. */
+/** Route-level boot only: the Falkon mark, its feather catching the light. Containers use content-shaped skeletons. */
 export function LoadingMark({
   label = "Loading Product context",
 }: {
@@ -119,11 +117,11 @@ export function LoadingMark({
 }) {
   return (
     <div
-      className="flex min-h-[180px] w-full flex-1 items-center justify-center self-stretch p-8 text-foreground [body>&]:min-h-dvh [&_path]:animate-wing [&_path:nth-child(2)]:[animation-delay:120ms] [&_path:nth-child(3)]:[animation-delay:240ms]"
+      className="flex min-h-[180px] w-full flex-1 items-center justify-center self-stretch p-8 text-foreground [body>&]:min-h-dvh"
       role="status"
       aria-label={label}
     >
-      <Mark size={44} />
+      <Mark size={44} loading />
     </div>
   );
 }

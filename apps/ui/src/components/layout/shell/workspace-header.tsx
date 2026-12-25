@@ -72,9 +72,9 @@ export function WorkspaceHeader({
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label="Switch Product"
-          className="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-[0.8125rem] font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 data-[state=open]:bg-accent"
+          className="flex h-8 min-w-0 items-center gap-2 rounded-md px-2 text-[0.8125rem] font-medium outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-accent"
         >
-          <span className="grid size-5 shrink-0 place-items-center rounded-[5px] bg-[#2a2a30] text-[0.625rem] font-semibold tracking-wide text-foreground">
+          <span className="grid size-5 shrink-0 place-items-center rounded-[5px] bg-accent text-[0.625rem] font-semibold tracking-wide text-foreground">
             {product.initials}
           </span>
           <span className="truncate">{product.name}</span>
@@ -92,7 +92,7 @@ export function WorkspaceHeader({
               }
               className="gap-2.5"
             >
-              <span className="grid size-5 shrink-0 place-items-center rounded-[5px] bg-[#2a2a30] text-[0.625rem] font-semibold">
+              <span className="grid size-5 shrink-0 place-items-center rounded-[5px] bg-accent text-[0.625rem] font-semibold">
                 {entry.initials}
               </span>
               <span className="flex-1 truncate">{entry.name}</span>
@@ -130,7 +130,7 @@ export function WorkspaceHeader({
         </Link>
       )}
       {!tester && active !== "Connect" && (
-        <Button asChild size="sm" className="h-7 rounded-md px-2.5 text-xs">
+        <Button asChild variant="outline" size="sm" className="h-7 rounded-md px-2.5 text-xs">
           <Link href={`/${productId}/connect`}>
             <Plug className="size-3.5" />
             Connect

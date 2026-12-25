@@ -35,7 +35,7 @@ function Fact({
         {icon}
       </span>
       <div className="min-w-0">
-        <div className="font-mono text-[0.6875rem] tracking-[0.06em] text-faint uppercase">
+        <div className="text-xs text-faint">
           {label}
         </div>
         <div className="mt-1 flex min-w-0 items-center gap-2 text-sm font-medium sm:text-[0.9375rem]">

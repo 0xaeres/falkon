@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
-const geist = localFont({
-  src: "../../node_modules/geist/dist/fonts/geist-sans/Geist-Variable.woff2",
-  variable: "--font-geist-sans",
+const mona = localFont({
+  src: "../../public/fonts/MonaSans-latin.woff2",
+  variable: "--font-mona",
+  weight: "200 900",
+  declarations: [{ prop: "font-stretch", value: "75% 125%" }],
   display: "swap",
 });
 const mono = localFont({
@@ -21,7 +23,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${geist.variable} ${mono.variable}`}>
+    <html lang="en" className={`${mona.variable} ${mono.variable}`}>
       <body>
         <a
           className="fixed top-2 left-2 z-[100] -translate-y-[150%] rounded-lg bg-primary px-4 py-2.5 text-primary-foreground focus:translate-y-0"

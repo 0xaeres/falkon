@@ -1,26 +1,20 @@
 import Image from "next/image";
 import type { Product } from "@falkon/contracts";
 import { cn } from "@/lib/utils";
-export function Mark({ size = 24 }: { size?: number }) {
+/** The diving bird. The tail feather is the light: the only part that takes colour, and the only part that moves. */
+export function Mark({ size = 24, loading }: { size?: number; loading?: boolean }) {
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 32 32"
-      fill="currentColor"
-      aria-hidden="true"
-    >
-      <path d="M5 5h22l-4.5 6H5z" />
-      <path d="M5 13.5h15l-4.5 6H5z" />
-      <path d="M5 22h8l-4.5 5H5z" />
+    <svg width={size} height={size} viewBox="0 -3 48 48" fill="currentColor" aria-hidden="true">
+      <path fillRule="evenodd" d="M1 4h23c9 0 15 6 16 13q7 2 7 12l-9-4-25 20 8-21L1 4Zm25 10 6 6 3-6Z" />
+      <path d="m1 19 15 3-6 15z" className={cn("fill-primary", loading && "animate-[catch-light_1.4s_ease-in-out_infinite] motion-reduce:animate-none")} />
     </svg>
   );
 }
 export function Logo({ wordmark = true }: { wordmark?: boolean }) {
   return (
-    <span className="inline-flex items-center gap-2 text-[0.9375rem] font-semibold tracking-[-0.02em] text-foreground">
+    <span className="inline-flex items-center gap-2 text-[1.0625rem] text-foreground">
       <Mark size={22} />
-      {wordmark && "Falkon"}
+      {wordmark && <span className="display leading-none">Falkon</span>}
     </span>
   );
 }

@@ -71,6 +71,8 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** `globals.css`, `layout.tsx`, `components/ui/*`, `public/brand`, `public/fonts`, `README.md` (logo only).
 - **Blocked by:** nothing. **Tier:** standard. **ui:** yes. **Agent:** claude.
 
+- **Result (2026-12-25): kept.** One fix round: focus rings, disabled text, one elevation per surface, and `dark:` styles that followed the computer's setting. 65 and 140 UI tests pass, lint unchanged. Faint text, field borders and one blue were made stronger than in the prototype to pass contrast.
+
 ### 2. The frame: navigation, command menu, messages and undo
 
 - **Delivers:** a labelled sidebar with recent questions and the Product switcher, a quiet health line, a phone menu, a Command K menu (go to a page, open a recent question, ask what was typed), pop-up messages, and delete with Undo. `/` opens Ask.
@@ -140,3 +142,5 @@ A light theme, answer ratings, model-written suggestions, showing whether an age
 ## Running total
 
 Prototype phase: Astra used 3,862,409 input tokens (3,748,655 of them cached) and 21,404 output tokens.
+
+Slice 1: about 284,000 Claude subagent tokens; Astra's review 902,000 input (816,000 cached) and 2,300 output.

@@ -39,7 +39,7 @@ export function AnswerCard({
       className={cn(
         "citation mx-px inline-grid h-[18px] min-w-[18px] place-items-center rounded-[4px] border border-input bg-secondary px-1 align-[1px] font-mono text-[0.6875rem] leading-none font-medium text-muted-foreground transition-colors hover:border-info hover:text-foreground",
         activeSource === id &&
-          "border-info-strong bg-info-strong text-white hover:text-white",
+          "border-info-strong bg-info-strong text-foreground hover:text-foreground",
       )}
       aria-label={`Read source ${id}`}
       onClick={() => onCite(id)}

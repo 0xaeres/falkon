@@ -124,7 +124,7 @@ export function Canvas({ svg, tall = false }: { svg: string; tall?: boolean }) {
         dangerouslySetInnerHTML={{ __html: svg }}
       />
       <div
-        className="absolute right-2 bottom-2 flex items-center gap-0.5 rounded-lg border bg-card/90 p-0.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.8)] backdrop-blur"
+        className="absolute right-2 bottom-2 flex items-center gap-0.5 rounded-lg bg-popover/90 p-0.5 shadow-lift backdrop-blur"
         onPointerDown={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
       >

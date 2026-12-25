@@ -186,7 +186,7 @@ function Wizard({ edit }: { edit?: Product }) {
       </header>
       <main
         id="main"
-        className="flex-1 bg-[radial-gradient(ellipse_80%_50%_at_50%_-10%,#16161a,transparent)]"
+        className="flex-1 bg-[radial-gradient(ellipse_80%_50%_at_50%_-10%,var(--card),transparent)]"
       >
         <div className="mx-auto grid w-full max-w-[1120px] grid-cols-12 gap-x-6 gap-y-6 px-4 py-6 md:px-8 md:py-12">
           <WizardProgress edit={edit} step={step} />

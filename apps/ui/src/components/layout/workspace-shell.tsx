@@ -251,7 +251,7 @@ export function WorkspaceShell({
             <div
               data-mode={mode}
               data-menu={railMenu ? "open" : "closed"}
-              className="group/rail absolute inset-y-0 left-0 z-40 flex w-14 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width,box-shadow] delay-0 duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] data-[mode=expanded]:w-64 data-[mode=hover]:hover:w-64 data-[mode=hover]:hover:delay-100 data-[mode=hover]:hover:shadow-[12px_0_32px_-12px_rgba(0,0,0,0.7)] data-[mode=hover]:has-[:focus-visible]:w-64 data-[mode=hover]:has-[:focus-visible]:shadow-[12px_0_32px_-12px_rgba(0,0,0,0.7)] data-[mode=hover]:data-[menu=open]:w-64"
+              className="group/rail absolute inset-y-0 left-0 z-40 flex w-14 flex-col overflow-hidden border-r border-sidebar-border bg-sidebar transition-[width,box-shadow] delay-0 duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] data-[mode=expanded]:w-64 data-[mode=hover]:hover:w-64 data-[mode=hover]:hover:delay-100 data-[mode=hover]:hover:border-transparent data-[mode=hover]:hover:shadow-lift data-[mode=hover]:has-[:focus-visible]:w-64 data-[mode=hover]:has-[:focus-visible]:border-transparent data-[mode=hover]:has-[:focus-visible]:shadow-lift data-[mode=hover]:data-[menu=open]:w-64"
             >
               {rail()}
               <RailControl
