@@ -39,7 +39,8 @@ type Workspace = {
   tester?: boolean;
   product: Product;
   status?: Status;
-  threads: ThreadSummary[];
+  /** Undefined until the list has loaded. */
+  threads?: ThreadSummary[];
   refresh: () => Promise<unknown>;
   statusError: unknown;
   refreshStatus: () => Promise<unknown>;
@@ -95,7 +96,6 @@ export function WorkspaceShell({
   const menuButton = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const [asked, setAsked] = useState(false); // focus belongs to the question box, not to the menu's button
-  const [creating, setCreating] = useState(false);
   const hidden = useSyncExternalStore(deletes.subscribe, deletes.hidden, deletes.hidden);
   const shown = threads?.filter((thread) => !hidden.has(`${productId}/${thread.id}`));
   const page = currentPage(pathname);
@@ -118,18 +118,11 @@ export function WorkspaceShell({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  async function newThread() {
-    setCreating(true);
-    try {
-      const thread = await api.newThread(productId);
-      await mutate(keys.threads(productId));
-      setDrawer(false);
-      router.push(`/${productId}/chat/${thread.id}`);
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "Couldn’t start a new question. Try again.");
-    } finally {
-      setCreating(false);
-    }
+  function newQuestion() {
+    // Ask clears itself for it, also when it is the page already open.
+    draft.put(productId, "");
+    setDrawer(false);
+    router.push(`/${productId}/chat`);
   }
   function deleteQuestion(thread: ThreadSummary) {
     // The sheet would block the message's Undo.
@@ -155,7 +148,7 @@ export function WorkspaceShell({
     tester,
     product,
     status,
-    threads: shown ?? [],
+    threads: shown ?? (threadsError ? [] : undefined),
     statusError: visibleStatusError(status, statusError),
     refreshStatus,
     refresh: async () => {
@@ -184,8 +177,7 @@ export function WorkspaceShell({
           threads={shown}
           threadsError={threadsError}
           refreshThreads={refreshThreads}
-          creating={creating}
-          onNew={() => void newThread()}
+          onNew={newQuestion}
           onNavigate={() => setDrawer(false)}
           onDelete={deleteQuestion}
         />

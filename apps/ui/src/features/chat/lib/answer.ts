@@ -1,5 +1,6 @@
-import type { UIMessage } from "ai";
+import { isToolUIPart, type UIMessage } from "ai";
 import {
+  ABSTENTION_INCOMPLETE,
   messagesToAnswers,
   rewriteFileRefs,
   type Answer,
@@ -64,6 +65,9 @@ export const restoreText = (
   !watchActive
     ? sent
     : current);
+/** The engine turned the question away before storing it. A 500, 502 or 504 does not prove that: it may have arrived. */
+export const refused = (error: unknown) =>
+  error instanceof ApiError && (error.status < 500 || error.status === 503);
 const WIDE = "(min-width: 1280px)";
 export const isWide = () => window.matchMedia(WIDE).matches;
 export const subscribeWide = (listener: () => void) => {
@@ -74,13 +78,49 @@ export const subscribeWide = (listener: () => void) => {
 /** The engine's display cap: every claim is still in the prose, only the source chips past the cap are not shown. A note, not a warning. */
 export const isCapNote = (reason: string) =>
   /not shown \(limit \d+\)/.test(reason);
-export const answerLabel = (kind: Answer["kind"]) =>
-  ({
-    grounded: "Grounded answer",
-    partial: "Partial answer",
-    abstention: "Abstained",
-    reply: "Reply",
-  })[kind];
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+/** One line on how an answer was checked. Counts what it cites, never what it might have looked at. */
+export const checkedLine = ({ kind, evidence, abstention }: Answer) => {
+  if (kind === "reply") return "";
+  if (abstention === ABSTENTION_INCOMPLETE) return "Falkon stopped before it was done";
+  if (kind === "abstention") return "Searched your code. Not enough proof to answer";
+  const against = `against ${count(evidence.length, "source", "sources")} in ${count(new Set(evidence.map((source) => source.repository)).size, "repository", "repositories")}`;
+  return kind === "partial" ? `Partly checked, ${against}` : `Checked ${against}`;
+};
+/** The engine's fixed reasons in plain words; anything else is shown as it was sent. */
+const inPlainWords = (reason: string) => {
+  const unchecked = /^(\d+) references? could not be verified\.$/.exec(reason);
+  if (unchecked)
+    return unchecked[1] === "1"
+      ? "One place this answer points to couldn’t be checked against your code, so read that part with care."
+      : `${unchecked[1]} places this answer points to couldn’t be checked against your code, so read those parts with care.`;
+  if (reason.startsWith("The agent stopped at its step limit"))
+    return "Falkon reached the limit on how much it reads for one question, so something may be missing. A narrower question usually gets further.";
+  return reason;
+};
+/** What an answer could not cover: its gaps and the reasons it is partial. */
+export const unseen = (answer: Answer) => [
+  ...answer.gaps.map((gap) => gap.replace(/^\d+ unresolved targets?\.\s+/, "")),
+  ...answer.partialReasons.filter((reason) => !isCapNote(reason)).map(inPlainWords),
+];
+/** The source to open first: the first one the text cites, else the first one found. */
+export const firstCited = (answer: Answer) =>
+  answer.paragraphs.flatMap((paragraph) => {
+    const inline = /\[(\d+)\]/.exec(paragraph.text)?.[1];
+    return inline ? [Number(inline)] : paragraph.citations;
+  })[0] ?? answer.evidence[0]?.id;
+/** Different files the answer being written has read so far. */
+export const filesRead = (message?: UIMessage) =>
+  message?.role === "assistant"
+    ? new Set(message.parts.flatMap((part) => (part.type === "data-source" ? [JSON.stringify(part.data)] : []))).size
+    : 0;
+/** The answer being written has used a tool: until then nothing was searched, and a plain reply never does. */
+export const searched = (message?: UIMessage) =>
+  message?.role === "assistant" &&
+  message.parts.some((part) => part.type === "data-source" || isToolUIPart(part));
+/** What a screen reader hears, once, when an answer lands. */
+export const announcement = (answer: Answer) =>
+  [checkedLine(answer) || "Falkon replied", (answer.abstention ?? answer.paragraphs[0]?.text ?? "").replace(/ ?\[\d+\]/g, "")].join(". ");
 export const answerText = (answer: Answer) =>
   answer.abstention ??
   answer.paragraphs

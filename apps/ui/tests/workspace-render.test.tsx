@@ -120,8 +120,7 @@ test("a saved thread seeds useChat and renders its answers with citations", () =
     </AppRouterContext.Provider>,
   );
   assert.ok(html.includes("What calls POST /v1/refunds?"));
-  assert.ok(html.includes("Grounded answer"));
-  assert.ok(html.includes(`${answer.evidence.length} sources`));
+  assert.ok(html.includes(`Checked against ${answer.evidence.length} sources`));
   assert.ok(html.includes('aria-label="Read source 1"'));
 });
 
@@ -163,7 +162,7 @@ test("sidebar navigation: Ask, Search, Connect an agent, Index health, then Sett
   assert.match(nav, /aria-current="page"[^>]*href="\/[^"]+\/connect"/);
 });
 
-test("empty chat says answers cite exact source lines in N repositories, with no generation id", () => {
+test("an empty Ask says how many repositories it reads and that claims link to exact lines, with no generation id", () => {
   const product = seedProducts[0];
   const html = renderToStaticMarkup(
     <AppRouterContext.Provider value={router}>
@@ -190,12 +189,8 @@ test("empty chat says answers cite exact source lines in N repositories, with no
       </PathnameContext.Provider>
     </AppRouterContext.Provider>,
   );
-  assert.match(
-    html,
-    new RegExp(
-      `Answers cite exact source lines in ${product.repositories.length}\\s*(?:<!-- -->)?\\s*repositories\\.`,
-    ),
-  );
+  assert.match(html.replaceAll("<!-- -->", ""), new RegExp(`Reads ${product.repositories.length} repositories`));
+  assert.ok(html.includes("Every claim links to the exact line it came from"));
   assert.ok(!html.includes("pinned to"));
 });
 

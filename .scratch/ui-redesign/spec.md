@@ -89,6 +89,10 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** `features/chat/**`, `components/ai-elements/*` as used there, a horizon component, the Product re-read in `use-product-events.ts`.
 - **Blocked by:** 2. **Tier:** hard, because the live answer stream and the moving layout share one component. **ui:** yes. **Agent:** claude.
 
+- **Result (2026-12-25): kept.** One fix round for twelve review findings. A first question chosen while the code is read is one copy shared by all tabs, survives a failed start and a reload, and is cleared at sign-out and on the sign-in page. Stop works while the thread is still being made. Production build at 4x CPU slow-down: 95% of frames within 16.8 ms, longest gap 67 ms (measured before the fix round). Browser flows: 46 checks pass.
+- **Left for slice 8:** remove the packages nothing imports any more (`react-resizable-panels`, `nanoid`, `@radix-ui/react-use-controllable-state`); copy buttons on code blocks and diagrams inside answers do nothing without a clipboard; opening a thread while a later answer in it is being written shows no progress until it lands. Not checked in a browser: clearing on the sign-in page, resuming a dropped stream, a rendered diagram.
+- **Known limit:** on a plain HTTP address two windows visible side by side could both send the chosen first question within the same few milliseconds.
+
 ### 4. Guided setup
 
 - **Delivers:** the four steps, one idea per screen, each with one warm button and its reason; errors beside the field with the next step; finishing goes to "Reading your code" instead of the status page. Editing an existing Product uses the same steps.
@@ -148,3 +152,7 @@ Prototype phase: Astra used 3,862,409 input tokens (3,748,655 of them cached) an
 Slice 1: about 284,000 Claude subagent tokens; Astra's review 902,000 input (816,000 cached) and 2,300 output.
 
 Slice 2: about 340,000 Claude subagent tokens; Astra's review 1,195,000 input (1,097,000 cached) and 2,500 output.
+
+Slice 3: about 636,000 Claude subagent tokens as reported by the app; Astra's review 1,626,000 input (1,516,000 cached) and 3,400 output.
+
+Total after three slices: about 1.26 million of the 1.6 million Claude subagent tokens. The five remaining slices do not fit in what is left; the human decides at the stop.

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { ChatView } from "@/features/chat/chat-view";
-export const metadata: Metadata = { title: "Chat" };
-export default function ChatPage() {
-  return <ChatView />;
+
+export const metadata: Metadata = { title: "Ask" };
+/** Drawn by the layout. */
+export default function AskPage() {
+  return null;
 }

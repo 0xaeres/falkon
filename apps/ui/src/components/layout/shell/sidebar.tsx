@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LogOut, Plus, Search, Settings, type LucideIcon } from "lucide-react";
 import { Logo } from "@/components/ui/brand";
 import { Kbd } from "@/components/ui/kbd";
+import { firstQuestion } from "@/features/chat/lib/first-question";
 import { cn } from "@/lib/utils";
 import { currentPage, pages } from "../nav";
 
@@ -32,8 +33,9 @@ async function signOut(failed: () => void) {
     headers: { "content-type": "application/json" },
     body: "{}",
   }).catch(() => undefined);
-  if (response?.ok) window.location.assign("/account");
-  else failed();
+  if (!response?.ok) return failed();
+  firstQuestion.clear();
+  window.location.assign("/account");
 }
 
 /** Everything there is to open: the same content in the desktop column and in the phone's sheet. */

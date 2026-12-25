@@ -1,28 +1,31 @@
-"use client";
-
+import { Horizon } from "@/components/layout/horizon";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AskFrame } from "./ask-frame";
 
-/** Conversation-shaped placeholder: a question, an answer's lines, the composer. */
-export function ChatSkeleton() {
+/** The shape of what is coming: a thread's question and answer, or the question box on the horizon. */
+export function ChatSkeleton({ home = false }: { home?: boolean }) {
   return (
-    <div
-      role="status"
-      aria-label="Loading chat"
-      className="flex min-h-0 flex-1 flex-col"
-    >
-      <div className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col gap-6 px-5 pt-8 md:px-8">
-        <Skeleton className="h-10 w-64 self-end rounded-xl" />
-        <div className="flex flex-col gap-2.5">
-          <Skeleton className="h-5 w-40 rounded-full" />
-          <Skeleton className="h-3.5 w-full" />
-          <Skeleton className="h-3.5 w-[92%]" />
-          <Skeleton className="h-3.5 w-[78%]" />
-          <Skeleton className="h-3.5 w-[60%]" />
+    <AskFrame>
+      <Horizon at={home ? "home" : "foot"} />
+      {home ? (
+        <div role="status" aria-label="Loading Ask" className="mx-auto w-full max-w-[45rem] px-4 pt-[calc(var(--home-line)-3.75rem)] md:px-6">
+          <div className="glass h-[6.625rem] rounded-[22px]" />
         </div>
-      </div>
-      <div className="mx-auto w-full max-w-[1080px] px-5 pb-5 md:px-8">
-        <Skeleton className="h-[104px] w-full rounded-xl" />
-      </div>
-    </div>
+      ) : (
+        <div
+          role="status"
+          aria-label="Loading this question"
+          className="mx-auto w-full max-w-[45rem] flex-1 px-4 pt-8 md:px-6 md:pt-14 xl:max-w-[76rem] xl:pr-[30.5rem]"
+        >
+          <Skeleton className="h-9 w-[80%]" />
+          <Skeleton className="mt-7 h-5 w-64" />
+          <div className="mt-8 grid gap-3">
+            {[100, 94, 97, 60].map((width) => (
+              <Skeleton key={width} className="h-4" style={{ width: `${width}%` }} />
+            ))}
+          </div>
+        </div>
+      )}
+    </AskFrame>
   );
 }

@@ -235,6 +235,16 @@ test("an asked question is taken once, by its own Product, and then is gone", ()
   assert.deepEqual(taken, ["Where are retries set?", "And timeouts?"]);
 });
 
+test("a conversation that cannot take a question leaves it for the new one that replaces it", () => {
+  const draft = createDraft();
+  const taken: string[] = [];
+  const stop = draft.listen("alpha", () => false); // still writing an answer
+  draft.put("alpha", "And timeouts?");
+  stop();
+  draft.listen("alpha", (text) => taken.push(text));
+  assert.deepEqual(taken, ["And timeouts?"]);
+});
+
 test("the Product is read again only when a status event says something new", () => {
   const calls: unknown[][] = [];
   const write = productEventWriter("p", ((...args: unknown[]) => Promise.resolve(void calls.push(args))) as never);

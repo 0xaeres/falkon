@@ -4,7 +4,6 @@ import type { ThreadSummary } from "@falkon/contracts";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/primitives";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 /** The sidebar's recent questions, grouped by day, with new and delete controls. */
@@ -15,7 +14,6 @@ export function RecentQuestions({
   threads,
   threadsError,
   refreshThreads,
-  creating,
   onNew,
   onNavigate,
   onDelete,
@@ -26,7 +24,6 @@ export function RecentQuestions({
   threads?: ThreadSummary[];
   threadsError: unknown;
   refreshThreads: () => unknown;
-  creating: boolean;
   onNew: () => void;
   onNavigate: () => void;
   onDelete: (thread: ThreadSummary) => void;
@@ -50,9 +47,8 @@ export function RecentQuestions({
           onClick={onNew}
           aria-label="New question"
           title="New question"
-          disabled={creating}
         >
-          {creating ? <Spinner /> : <Plus />}
+          <Plus />
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">

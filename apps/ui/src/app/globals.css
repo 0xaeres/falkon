@@ -34,6 +34,7 @@
   --ring: oklch(0.82 0.09 215);
   --field: oklch(0.17 0.034 250 / 0.6);
   --scrim: oklch(0.14 0.035 250 / 0.66);
+  --code: oklch(0.178 0.034 250);
 
   --sidebar: oklch(0.205 0.038 249);
   --sidebar-foreground: var(--muted-foreground);
@@ -76,6 +77,7 @@
   --color-ring: var(--ring);
   --color-field: var(--field);
   --color-scrim: var(--scrim);
+  --color-code: var(--code);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
@@ -93,8 +95,8 @@
   --radius-2xl: calc(var(--radius) + 12px);
   --shadow-lift: var(--lift);
 
+  --animate-reading: reading 1.6s ease-in-out infinite;
   --animate-blink: blink 0.9s ease-in-out infinite;
-  --animate-shimmer: shimmer 2s linear infinite;
 }
 
 @layer base {
@@ -160,16 +162,40 @@
 /* Long-form answer prose and source excerpts: typography the utilities cannot reach inside Markdown output. */
 @layer components {
   .answer-prose {
-    line-height: 1.7;
+    font-size: 1.0625rem;
+    line-height: 1.75;
     overflow-wrap: anywhere;
-  }
-  .answer-prose .answer-para {
-    margin-bottom: 0.875rem;
   }
   .answer-prose
     .answer-para
     > :where(p, ul, ol, pre, .code-block, .md-table, h1, h2, h3, h4) {
-    margin: 0 0 0.625rem;
+    margin: 0 0 1.25rem;
+  }
+  .answer-prose .answer-para:last-child > :last-child {
+    margin-bottom: 0;
+  }
+  /* The words the open source proves. */
+  .answer-prose [data-proof] {
+    border-radius: var(--radius-sm);
+    box-decoration-break: clone;
+    transition:
+      background-color 300ms var(--ease-out),
+      box-shadow 300ms var(--ease-out);
+  }
+  .answer-prose [data-lit] {
+    background: oklch(from var(--primary) l c h / 0.14);
+    box-shadow: 0 0 0 3px oklch(from var(--primary) l c h / 0.14);
+  }
+  /* Where the next word lands. */
+  .writing .answer-para > :last-child::after {
+    content: "";
+    display: inline-block;
+    width: 2px;
+    height: 1.1em;
+    margin-left: 0.25rem;
+    vertical-align: -0.2em;
+    background: var(--primary);
+    animation: var(--animate-blink);
   }
   .answer-prose :where(ul) {
     list-style: disc;
@@ -183,19 +209,19 @@
     margin: 0.25rem 0;
   }
   .answer-prose :where(h1, h2, h3, h4) {
-    font-size: 0.9375rem;
+    font-size: 1.0625rem;
     font-weight: 600;
     letter-spacing: -0.01em;
   }
   .answer-prose :where(h1, h2) {
-    font-size: 1.0625rem;
+    font-size: 1.25rem;
     margin-top: 1.25rem !important;
   }
   .answer-prose :where(h3) {
     margin-top: 1rem !important;
   }
   .answer-prose :where(p, li) {
-    max-width: 92ch;
+    max-width: 68ch;
   }
   .answer-prose :where(a) {
     color: var(--foreground);
@@ -234,10 +260,6 @@
   }
   .md-table :where(tr:last-child td) {
     border-bottom: 0;
-  }
-  .source-line.hl {
-    background: color-mix(in srgb, var(--info) 10%, transparent);
-    box-shadow: inset 2px 0 0 var(--info);
   }
   .syntax-keyword {
     color: #c4b5fd;
@@ -338,12 +360,12 @@
   }
 }
 
-@keyframes shimmer {
+@keyframes reading {
   from {
-    background-position: 100% center;
+    transform: translateX(-100%);
   }
   to {
-    background-position: 0% center;
+    transform: translateX(300%);
   }
 }
 @keyframes blink {
@@ -369,4 +391,48 @@
   font-weight: 560;
   letter-spacing: -0.022em;
   text-wrap: balance;
+}
+
+/* The one frosted surface: Ask's question box. */
+@utility glass {
+  background: linear-gradient(oklch(0.34 0.045 246 / 0.62), oklch(0.27 0.042 248 / 0.72));
+  backdrop-filter: blur(28px) saturate(1.5);
+  border: 1px solid oklch(0.95 0.03 90 / 0.2);
+  box-shadow:
+    0 1px 0 0 oklch(1 0 0 / 0.16) inset,
+    0 24px 60px -24px oklch(0.1 0.03 250 / 0.8);
+}
+
+/* The lit horizon behind Ask: components/layout/horizon.tsx places and moves it. */
+@layer components {
+  .horizon-sky {
+    background: linear-gradient(
+      to top in oklab,
+      oklch(0.86 0.125 72 / 0.72) 0%,
+      oklch(0.84 0.1 88 / 0.42) 5%,
+      oklch(0.76 0.08 165 / 0.38) 14%,
+      oklch(0.6 0.088 212 / 0.36) 34%,
+      oklch(0.46 0.088 245 / 0.3) 64%,
+      transparent 100%
+    );
+    mask-image: radial-gradient(62% 100% at 50% 100%, #000 0%, rgb(0 0 0 / 0.55) 45%, transparent 100%);
+  }
+  .horizon-line {
+    background: linear-gradient(
+      90deg,
+      transparent 4%,
+      oklch(0.9 0.1 80 / 0.55) 30%,
+      oklch(0.98 0.05 90) 50%,
+      oklch(0.9 0.1 80 / 0.55) 70%,
+      transparent 96%
+    );
+  }
+  .horizon-land {
+    background: linear-gradient(to bottom, oklch(0.192 0.04 251), oklch(0.212 0.04 249) 45%, transparent);
+    mask-image: radial-gradient(70% 100% at 50% 0%, #000 30%, transparent 100%);
+  }
+  /* An answer fades out above the question box instead of being cut. */
+  .ask-scroll {
+    mask-image: linear-gradient(to top, transparent, #000 1.5rem);
+  }
 }

@@ -1,13 +1,13 @@
-// Streaming weight: finished answers are computed once however many chunks arrive, and the progress shimmer is CSS only.
+// Streaming weight: finished answers are computed once however many chunks arrive, and progress says only what the stream did.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Chat } from "@ai-sdk/react";
 import type { UIMessage, UIMessageChunk } from "ai";
 import { answersToMessages, messagesToAnswers, type Answer } from "@falkon/contracts";
-import { Shimmer } from "../src/components/ai-elements/shimmer";
-import { hasAnswer, settledMessages, stableAnswers } from "../src/features/chat/lib/answer";
+import { Progress } from "../src/features/chat/components/progress";
+import { ApiError } from "../src/lib/api/client";
+import { hasAnswer, refused, searched, settledMessages, stableAnswers } from "../src/features/chat/lib/answer";
 
 const stored = (id: string): Answer => ({
   id,
@@ -75,13 +75,35 @@ test("a changed Product or a replaced message recomputes", () => {
   assert.deepEqual(toAnswers("p", answersToMessages([stored("a9")]) as UIMessage[]).map((a) => a.id), ["a9"]);
 });
 
-test("the progress text shimmers by CSS and stands still and readable under reduced motion", () => {
-  const html = renderToStaticMarkup(<Shimmer as="span">Writing a grounded answer</Shimmer>);
-  assert.match(html, /^<span [^>]*>Writing a grounded answer<\/span>$/);
-  assert.match(html, /animate-shimmer/);
-  assert.match(html, /motion-reduce:animate-none/);
-  assert.match(html, /motion-reduce:\[--bg:none\]/);
-  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /--animate-shimmer:\s*shimmer 2s linear infinite/);
-  assert.match(css, /@keyframes shimmer\s*\{\s*from\s*\{\s*background-position:\s*100% center;\s*\}\s*to\s*\{\s*background-position:\s*0% center;/);
+const progress = (props: Partial<Parameters<typeof Progress>[0]>) =>
+  renderToStaticMarkup(<Progress repositories={4} searching={false} files={0} writing={false} reconnecting={false} {...props} />);
+const steps = (html: string) => [...html.matchAll(/<li[^>]*>([^<]*)/g)].map((match) => match[1]);
+
+test("progress names only what the stream has said, and counts in plain words", () => {
+  assert.deepEqual(steps(progress({})), ["Reading your question"], "nothing was searched yet");
+  assert.deepEqual(steps(progress({ writing: true })), ["Reading your question", "Writing the answer"], "a reply that used no tool");
+  assert.deepEqual(steps(progress({ searching: true })), ["Searching 4 repositories"]);
+  assert.deepEqual(steps(progress({ searching: true, repositories: 1, files: 1 })), ["Searching 1 repository", "Reading 1 file"]);
+  assert.deepEqual(steps(progress({ searching: true, files: 3, writing: true })), ["Searching 4 repositories", "Reading 3 files", "Writing the answer"]);
+  assert.deepEqual(steps(progress({ searching: true, writing: true })), ["Searching 4 repositories", "Writing the answer"], "no file was named");
+  assert.deepEqual(steps(progress({ searching: true, files: 3, reconnecting: true })), ["The connection dropped. Picking the answer up again"]);
+});
+
+test("searching is what a tool or a found file says, not reasoning or words", () => {
+  const message = (...parts: object[]) => ({ id: "m", role: "assistant", parts }) as UIMessage;
+  assert.equal(searched(undefined), false);
+  assert.equal(searched(message({ type: "step-start" }, { type: "reasoning", text: "Hm" }, { type: "text", text: "Hello" })), false);
+  assert.equal(searched(message({ type: "tool-grep", toolCallId: "1", state: "input-streaming" })), true);
+  assert.equal(searched(message({ type: "dynamic-tool", toolName: "grep", toolCallId: "1", state: "input-available", input: {} })), true);
+  assert.equal(searched(message({ type: "data-source", data: { path: "a.ts" } })), true);
+});
+
+test("the feather moves by CSS while Falkon works, and stands still under reduced motion", () => {
+  assert.match(progress({}), /<path[^>]*catch-light[^>]*motion-reduce:animate-none/);
+});
+
+test("a send counts as refused only when the engine cannot have stored the question", () => {
+  for (const status of [400, 401, 409, 429, 503]) assert.equal(refused(new ApiError("No.", status)), true, String(status));
+  // A broken gateway or a lost connection: it may have arrived, so it is not sent again without being asked.
+  for (const error of [new ApiError("?", 500), new ApiError("?", 502), new ApiError("?", 504), new TypeError("Failed to fetch")]) assert.equal(refused(error), false);
 });

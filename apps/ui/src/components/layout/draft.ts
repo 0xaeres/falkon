@@ -1,12 +1,13 @@
-/** A question asked from the command menu, held in memory until that Product's Ask takes it into its box, once. */
+/** A question asked from the command menu, held in memory until that Product's Ask takes it, once. Empty text only asks for a new question. */
 export function createDraft() {
   let held: { productId: string; text: string } | undefined;
-  let listener: { productId: string; fill: (text: string) => void } | undefined;
+  let listener: { productId: string; take: (text: string) => unknown } | undefined;
   const hand = () => {
     if (!held || held.productId !== listener?.productId) return;
-    const { text } = held;
+    const mine = held;
     held = undefined;
-    listener.fill(text);
+    // Refused: the conversation on screen is taken, and the new one that replaces it gets the question.
+    if (listener.take(mine.text) === false) held = mine;
   };
   return {
     put(productId: string, text: string) {
@@ -14,8 +15,8 @@ export function createDraft() {
       hand();
     },
     /** Takes what is waiting now, and whatever is asked while this Ask is on screen. */
-    listen(productId: string, fill: (text: string) => void) {
-      const mine = (listener = { productId, fill });
+    listen(productId: string, take: (text: string) => unknown) {
+      const mine = (listener = { productId, take });
       hand();
       return () => {
         if (listener === mine) listener = undefined;

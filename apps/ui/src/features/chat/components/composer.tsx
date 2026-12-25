@@ -1,97 +1,99 @@
 import type { Ref } from "react";
-import Link from "next/link";
+import * as m from "motion/react-m";
 import { ArrowUp, Square } from "lucide-react";
-import {
-  PromptInput,
-  PromptInputBody,
-  PromptInputFooter,
-  PromptInputSubmit,
-  PromptInputTextarea,
-  PromptInputTools,
-} from "@/components/ai-elements/prompt-input";
-import { Badge } from "@/components/ui/badge";
-import { StateDot } from "@/components/ui/primitives";
+import type { Product, Status } from "@falkon/contracts";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import type { Status } from "@falkon/contracts";
+import { RepositoryCount } from "./repository-count";
 
-/** The question box under the conversation: disabled until the first index exists, Stop while an answer is written. */
+/**
+ * The question box: large on the first screen, one line at the foot of an answer. Both carry the same `layoutId`, so asking
+ * makes it travel. Disabled until the first index exists; Stop while an answer is written.
+ */
 export function Composer({
-  productId,
-  productName,
+  product,
   status,
   question,
   busy,
-  composerRef,
+  compact = false,
+  boxRef,
   onQuestion,
   onSend,
   onStop,
 }: {
-  productId: string;
-  productName: string;
+  product: Product;
   status: Status;
   question: string;
   busy: boolean;
-  composerRef: Ref<HTMLTextAreaElement>;
+  compact?: boolean;
+  boxRef: Ref<HTMLTextAreaElement>;
   onQuestion: (value: string) => void;
   onSend: () => void;
   onStop: () => void;
 }) {
+  const ready = !!status.generation;
   return (
-    <div className="mx-auto w-full max-w-[1080px] shrink-0 px-5 pt-2 pb-5 md:px-8">
-      <PromptInput
-        onSubmit={() => onSend()}
-        className={cn(
-          "[&_[data-slot=input-group]]:rounded-xl [&_[data-slot=input-group]]:bg-card",
-          !status.generation && "[&_[data-slot=input-group]]:bg-background",
-        )}
+    <m.form
+      layoutId="question-box"
+      layoutDependency={compact}
+      style={{ borderRadius: 22 }}
+      aria-label="Ask a question"
+      className="glass w-full transition-[border-color] duration-300 focus-within:border-primary"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend();
+      }}
+      onClick={(event) => {
+        // The whole box is the field, except its own buttons.
+        if (!(event.target as Element).closest("button")) event.currentTarget.querySelector("textarea")?.focus();
+      }}
+    >
+      <m.div
+        layout="position"
+        layoutDependency={compact}
+        className={cn("flex", compact ? "items-end gap-2 p-2 pl-5" : "flex-col gap-2 p-3 pt-4 pl-5")}
       >
-        <PromptInputBody>
-          <PromptInputTextarea
-            ref={composerRef}
-            aria-label={`Ask about ${productName}`}
-            placeholder={
-              status.generation
-                ? `Ask about ${productName}`
-                : "Chat opens when indexing finishes"
-            }
-            value={question}
-            maxLength={4000}
-            disabled={!status.generation || busy}
-            className="max-h-36 min-h-[52px] px-4 pt-3.5 text-sm"
-            onChange={(event) => onQuestion(event.target.value)}
-          />
-        </PromptInputBody>
-        <PromptInputFooter className="px-3 pb-3">
-          <PromptInputTools>
-            <Badge
-              variant="outline"
-              className="gap-1.5 font-normal text-muted-foreground"
-            >
-              <StateDot tone={status.generation ? "green" : "blue"} />
-              {status.generation
-                ? `Index ${status.verdict.toLowerCase()}`
-                : "Indexing"}
-            </Badge>
-            {!status.generation && (
-              <Link
-                href={`/${productId}/status`}
-                className="text-xs text-muted-foreground hover:text-foreground"
-              >
-                View status
-              </Link>
-            )}
-          </PromptInputTools>
-          <PromptInputSubmit
-            className="rounded-lg"
-            status={busy ? "streaming" : undefined}
-            onStop={onStop}
-            aria-label={busy ? "Stop answer" : "Send question"}
-            disabled={!busy && (!question.trim() || !status.generation)}
-          >
-            {busy ? <Square className="fill-current" /> : <ArrowUp />}
-          </PromptInputSubmit>
-        </PromptInputFooter>
-      </PromptInput>
-    </div>
+        <textarea
+          ref={boxRef}
+          rows={1}
+          value={question}
+          maxLength={4000}
+          disabled={!ready || busy}
+          aria-label={`Ask about ${product.name}`}
+          placeholder={
+            !ready
+              ? "You can ask when Falkon has read your code"
+              : busy
+                ? "Falkon is answering"
+                : compact
+                  ? "Ask a follow-up"
+                  : `Ask about ${product.name}`
+          }
+          onChange={(event) => onQuestion(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }}
+          className={cn(
+            "field-sizing-content max-h-40 w-full min-w-0 resize-none bg-transparent text-[1.0625rem] leading-7 outline-none placeholder:text-muted-foreground",
+            compact && "py-1.5",
+          )}
+        />
+        <div className={cn("flex shrink-0 items-center gap-3", !compact && "justify-between")}>
+          <RepositoryCount product={product} status={status} compact={compact} />
+          {busy ? (
+            <Button key="stop" variant="outline" className="rounded-full" onClick={onStop} aria-label="Stop answer" type="button">
+              <Square className="size-3! fill-current" />
+              Stop
+            </Button>
+          ) : (
+            <Button key="send" type="submit" size="icon-lg" className="rounded-full" disabled={!question.trim() || !ready} aria-label="Send question">
+              <ArrowUp />
+            </Button>
+          )}
+        </div>
+      </m.div>
+    </m.form>
   );
 }

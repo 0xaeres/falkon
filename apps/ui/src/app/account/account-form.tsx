@@ -1,10 +1,13 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
+import { firstQuestion } from "@/features/chat/lib/first-question";
 
 export default function Account() {
   const [register, setRegister] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  // Whoever signs in next, also after a session ran out: a question left waiting in this browser is not theirs.
+  useEffect(() => firstQuestion.clear(), []);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = Object.fromEntries(new FormData(event.currentTarget));
@@ -15,7 +18,11 @@ export default function Account() {
       });
       if (!res.ok) { setMessage(register ? "Registration failed. Check your account details." : "Sign-in failed. Check your email and password."); return; }
       if (register) { setRegister(false); setMessage("Account created. Sign in to continue."); }
-      else window.location.assign("/");
+      else {
+        // Again: a tab still open could have put one back while this page was shown.
+        firstQuestion.clear();
+        window.location.assign("/");
+      }
     } catch { setMessage("Account service unavailable. Try again."); }
     finally { setBusy(false); }
   }
