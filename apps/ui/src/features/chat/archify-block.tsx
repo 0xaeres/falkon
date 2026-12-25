@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Code2, Copy, Download, Maximize2 } from "lucide-react";
 import { ARCHIFY_HEIGHT, archifyPage, type Diagram } from "@falkon/contracts";
+import { flushSync } from "react-dom";
 import { Button } from "@/components/ui/button";
+import { CopyNote, useCopy } from "@/features/connect/use-copy";
 import {
   Dialog,
   DialogContent,
@@ -92,7 +94,12 @@ export function ArchifyFrame({
 export function ArchifyBlock({ diagram }: { diagram: Diagram }) {
   const [source, setSource] = useState(false);
   const [full, setFull] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const shown = useRef<HTMLDivElement>(null);
+  const [copied, copy] = useCopy(diagram.source, () => {
+    // Refused: the source has to be on screen before it can be selected.
+    flushSync(() => setSource(true));
+    return shown.current?.querySelector("pre");
+  });
   const title = titleOf(diagram);
   function download() {
     const url = URL.createObjectURL(
@@ -128,17 +135,9 @@ export function ArchifyBlock({ diagram }: { diagram: Diagram }) {
             size="icon-xs"
             aria-label="Copy source"
             title="Copy source"
-            onClick={() =>
-              void navigator.clipboard?.writeText(diagram.source).then(
-                () => {
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1500);
-                },
-                () => {},
-              )
-            }
+            onClick={() => void copy()}
           >
-            {copied ? <Check /> : <Copy />}
+            {copied === "copied" ? <Check /> : <Copy />}
           </Button>
           <Button
             variant="ghost"
@@ -160,11 +159,14 @@ export function ArchifyBlock({ diagram }: { diagram: Diagram }) {
           </Button>
         </div>
       </figcaption>
+      <CopyNote state={copied} />
       {source ? (
-        <CodeBlock
-          lang="json"
-          code={JSON.stringify(JSON.parse(diagram.source), null, 2)}
-        />
+        <div ref={shown}>
+          <CodeBlock
+            lang="json"
+            code={JSON.stringify(JSON.parse(diagram.source), null, 2)}
+          />
+        </div>
       ) : (
         <ArchifyFrame html={diagram.html} title={title} />
       )}

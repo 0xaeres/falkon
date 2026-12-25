@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Check,
   Code2,
@@ -17,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { CopyNote, useCopy } from "@/features/connect/use-copy";
 import { CodeBlock } from "./code-block";
 import { Canvas } from "./components/mermaid-canvas";
 import { drawMermaid } from "./lib/mermaid";
@@ -31,7 +33,12 @@ export function MermaidView({
 }) {
   const [mode, setMode] = useState<"diagram" | "source">("diagram");
   const [full, setFull] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const text = useRef<HTMLElement>(null);
+  const [copied, copy] = useCopy(source, () => {
+    // Refused: the source has to be on screen before it can be selected.
+    flushSync(() => setMode("source"));
+    return text.current;
+  });
   if (!svg) return <CodeBlock lang="mermaid" code={source} />;
   function download() {
     const url = URL.createObjectURL(
@@ -80,17 +87,9 @@ export function MermaidView({
           size="icon-xs"
           aria-label="Copy source"
           title="Copy source"
-          onClick={() =>
-            void navigator.clipboard?.writeText(source).then(
-              () => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              },
-              () => {},
-            )
-          }
+          onClick={() => void copy()}
         >
-          {copied ? <Check /> : <Copy />}
+          {copied === "copied" ? <Check /> : <Copy />}
         </Button>
         <Button
           variant="ghost"
@@ -111,11 +110,12 @@ export function MermaidView({
           <Maximize2 />
         </Button>
       </div>
+      <CopyNote state={copied} className="border-b px-3 py-1.5" />
       {mode === "diagram" ? (
         <Canvas svg={svg} />
       ) : (
         <pre className="max-h-[520px] overflow-auto px-4 py-3 font-mono text-[0.78rem] leading-relaxed">
-          <code>{source}</code>
+          <code ref={text}>{source}</code>
         </pre>
       )}
       <Dialog open={full} onOpenChange={setFull}>

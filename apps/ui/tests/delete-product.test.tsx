@@ -55,7 +55,7 @@ const deleteButton = (html: string) =>
 test("danger zone: every Product shows the Delete Product button, with or without a connection", () => {
   for (const p of [product, { ...product, connectionId: undefined }]) {
     const html = render(p);
-    assert.match(html, /Danger zone/);
+    assert.match(html, /Delete this Product/);
     assert.match(html, />Delete Product<\/button>/);
     assert.doesNotMatch(html, /config\.json/);
   }
