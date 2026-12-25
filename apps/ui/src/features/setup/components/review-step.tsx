@@ -1,72 +1,78 @@
+import type { ReactNode } from "react";
 import { GitBranch } from "lucide-react";
-import { ProviderLogo } from "@/components/ui/brand";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import type { Provider, Repository } from "@falkon/contracts";
+import { Button } from "@/components/ui/button";
+import type { Chosen } from "../lib/setup";
+
+function Row({ label, change, onChange, children }: { label: string; change?: string; onChange?: () => void; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[1fr_auto] items-start gap-x-4 gap-y-1 py-3 sm:grid-cols-[7rem_1fr_auto]">
+      <dt className="col-span-2 text-[0.8125rem] leading-8 text-muted-foreground sm:col-span-1">{label}</dt>
+      <dd className="min-w-0 leading-8 [overflow-wrap:anywhere]">{children}</dd>
+      {change && (
+        <dd>
+          <Button type="button" variant="ghost" size="sm" onClick={onChange} aria-label={`Change ${change}`}>
+            Change
+          </Button>
+        </dd>
+      )}
+    </div>
+  );
+}
 
 export function ReviewStep({
+  edit,
+  host,
   name,
   id,
-  provider,
-  providerName,
-  connectionHost,
-  picked,
-  selected,
+  chosen,
+  missing,
+  onStep,
 }: {
+  edit: boolean;
+  host: string;
   name: string;
   id: string;
-  provider: Provider;
-  providerName?: string;
-  connectionHost?: string;
-  picked: Repository[];
-  selected: Record<string, string>;
+  chosen: Chosen[];
+  /** Chosen ids the code host's list no longer has. */
+  missing: Set<string>;
+  onStep: (step: number) => void;
 }) {
   return (
-    <div className="flex flex-col gap-5">
-      <dl className="grid grid-cols-1 gap-px overflow-hidden rounded-lg border bg-border sm:grid-cols-2">
-        <div className="bg-card px-4 py-3">
-          <dt className="text-xs text-muted-foreground">Product</dt>
-          <dd className="mt-1 flex items-baseline gap-2">
-            <strong className="font-medium">{name}</strong>
-            <span className="font-mono text-xs text-faint">{id}</span>
-          </dd>
-        </div>
-        <div className="bg-card px-4 py-3">
-          <dt className="text-xs text-muted-foreground">Code host</dt>
-          <dd className="mt-1 flex items-center gap-2 text-[0.8125rem]">
-            <ProviderLogo provider={provider} size={12} className="p-1" />
-            {providerName} · {connectionHost}
-          </dd>
-        </div>
+    <>
+      <dl className="divide-y border-y text-[0.9375rem]">
+        <Row label="Code host" change={edit ? undefined : "code host"} onChange={() => onStep(0)}>
+          {host}
+        </Row>
+        <Row label="Product" change={edit ? undefined : "name"} onChange={() => onStep(1)}>
+          {name} <code className="text-[0.8125rem] text-muted-foreground">{id}</code>
+        </Row>
+        <Row label="Repositories" change="repositories" onChange={() => onStep(2)}>
+          <ul>
+            {chosen.map((repo) => (
+              <li key={repo.id} className="flex flex-wrap items-center gap-x-3">
+                <span className="min-w-0">{`${repo.organization}/${repo.name}`}</span>
+                <span className="inline-flex min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted-foreground">
+                  <GitBranch className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="sr-only">branch</span>
+                  {repo.branch}
+                </span>
+                {missing.has(repo.id) && <span className="text-[0.8125rem] text-warning">No longer visible to this token</span>}
+              </li>
+            ))}
+          </ul>
+        </Row>
       </dl>
-      <div>
-        <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-          Repositories
-          <Badge variant="muted" className="font-mono">
-            {picked.length}
-          </Badge>
-        </div>
-        <ul className="divide-y overflow-hidden rounded-lg border">
-          {picked.map((repo) => (
-            <li
-              key={repo.id}
-              className="flex items-center gap-3 bg-card px-4 py-2.5"
-            >
-              <span className="min-w-0 flex-1 truncate text-[0.8125rem] font-medium">
-                {repo.name}
-              </span>
-              <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
-                <GitBranch className="size-3.5" aria-hidden="true" />
-                {selected[repo.id]}
-              </span>
-              <Separator orientation="vertical" className="h-3.5" />
-              <span className="font-mono text-xs text-faint">
-                {repo.revision}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </div>
+      {missing.size > 0 && (
+        <p role="alert" className="text-[0.8125rem] leading-5 text-warning">
+          Nothing has been saved. Go back to the repositories and untick what this token can no longer see, or use a token that can see it.
+        </p>
+      )}
+      <p className="text-[0.8125rem] leading-5 text-muted-foreground">
+        <strong className="font-medium text-foreground">What happens next.</strong>{" "}
+        {edit
+          ? "Falkon reads the chosen repositories again. You can keep asking about what it has already read."
+          : "You’ll see each repository as it is read, and can choose your first question while you wait. Large repositories take longer. Nothing in your code host changes."}
+      </p>
+    </>
   );
 }

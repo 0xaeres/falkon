@@ -1,36 +1,33 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import useSWR, { useSWRConfig } from "swr";
-import { Clock, Info, LockKeyhole } from "lucide-react";
-import { Mark } from "@/components/ui/brand";
+import { ArrowRight } from "lucide-react";
+import type { Product } from "@falkon/contracts";
+import { Horizon } from "@/components/layout/horizon";
+import { showDone } from "@/components/layout/shell/messages";
+import { Logo } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-} from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { ErrorState, LoadingMark, Notice } from "@/components/ui/primitives";
-import { api, keys } from "@/lib/api/client";
-import type { Product, Provider } from "@falkon/contracts";
+import { ErrorState, LoadingMark } from "@/components/ui/primitives";
+import { ApiError, api, keys } from "@/lib/api/client";
 import { RepositoryPickerSkeleton } from "./components/repository-picker-skeleton";
 import { ConnectStep } from "./components/connect-step";
+import { FieldError } from "./components/field-error";
 import { NameStep } from "./components/name-step";
 import { ReviewStep } from "./components/review-step";
 import { WizardProgress } from "./components/wizard-progress";
-import { descriptions, providers, slug, titles } from "./lib/wizard-content";
+import { createSetup, idTaken, listRepositories, takenMessage, tokenTooLong } from "./lib/setup";
+import { slug } from "./lib/wizard-content";
 const RepositoryPicker = dynamic(() => import("./repository-picker"), {
   loading: () => <RepositoryPickerSkeleton />,
 });
+
 export function SetupWizard() {
-  const searchParams = useSearchParams();
-  const editId = searchParams.get("edit");
+  const editId = useSearchParams().get("edit");
   const {
     data: edit,
     error,
@@ -40,310 +37,230 @@ export function SetupWizard() {
   if (editId && !edit) return <LoadingMark label="Loading Product setup" />;
   return <Wizard key={editId ?? "new"} edit={edit} />;
 }
+
 function Wizard({ edit }: { edit?: Product }) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
-  const { data: products } = useSWR(keys.products, api.products);
-  const [connection, setConnection] = useState(
-    edit?.connectionId ? { id: edit.connectionId, host: edit.host } : null,
+  const { data: products, error: productsError } = useSWR(keys.products, api.products);
+  const [setup] = useState(() =>
+    createSetup(edit, {
+      connect: api.connect,
+      create: api.setup,
+      edit: api.edit,
+      saved: (id) => Promise.all([mutate(keys.products), edit && mutate(keys.product(id))]),
+      open: ({ href, message }) => {
+        if (message) showDone(message);
+        router.push(href);
+      },
+    }),
   );
+  const state = useSyncExternalStore(setup.subscribe, setup.get, setup.get);
+  const { step, connection, replacing, chosen, busy, failure, name } = state;
   const {
     data: catalog,
     error: repoError,
     mutate: reloadRepos,
-  } = useSWR(
-    connection ? keys.repositories(connection.id) : null,
-    api.repositories,
-  );
-  const [step, setStep] = useState(edit ? 2 : 0);
-  const [provider, setProvider] = useState<Provider>(
-    (edit?.provider === "git" ? undefined : edit?.provider) ?? "github", // a Product over a plain git connection is never edited here
-  );
-  const [host, setHost] = useState(
-    edit ? `https://${edit.host}` : "https://github.com",
-  );
-  const [token, setToken] = useState("");
-  const [name, setName] = useState(edit?.name ?? "");
-  const [selected, setSelected] = useState<Record<string, string>>(
-    edit
-      ? Object.fromEntries(
-          edit.repositories.map((repo) => [repo.id, repo.branch]),
-        )
-      : {},
-  );
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  } = useSWR(connection ? keys.repositories(connection.id) : null, api.repositories);
+
+  // Next keeps a page it has left, hidden, with its state: whatever way out was taken, nothing of it stays.
+  const leave = useEffectEvent(() => setup.reset(edit));
+  useLayoutEffect(() => {
+    leave(); // shown again: an edit starts from the Product as it is now
+    return () => leave();
+  }, []);
   const heading = useRef<HTMLHeadingElement>(null);
   const previousStep = useRef(step);
   useEffect(() => {
-    if (step !== previousStep.current && step !== 1)
-      heading.current?.focus({ preventScroll: true });
+    if (step !== previousStep.current) heading.current?.focus();
     previousStep.current = step;
   }, [step]);
+  useEffect(() => {
+    if (!failure) return;
+    const of = { token: "token", host: "server-url", name: "product-name", repositories: "setup-error", form: "setup-error" }[failure.field];
+    (document.getElementById(of) ?? document.getElementById(`${of}-error`))?.focus();
+  }, [failure]);
+  useEffect(() => {
+    if (replacing) document.getElementById("token")?.focus();
+  }, [replacing]);
+
+  const first = edit ? 2 : 0;
   const id = edit?.id ?? slug(name);
-  const available = !products?.some(
-    (product) => product.id === id && product.id !== edit?.id,
-  );
-  const repositories = [
-    ...(edit?.repositories ?? []),
-    ...(catalog ?? []).filter(
-      (repo) => !edit?.repositories.some((item) => item.id === repo.id),
-    ),
-  ];
-  const picked = repositories.filter((repo) => selected[repo.id]);
+  const repositories = listRepositories(catalog ?? [], edit?.repositories ?? [], chosen);
+  const selected = Object.fromEntries(chosen.map((repo) => [repo.id, repo.branch]));
+  const lost = new Set(catalog ? repositories.filter((repo) => repo.gone && selected[repo.id]).map((repo) => repo.id) : []);
+  const kept = !!connection && !replacing;
+  const noRepositories = step === 2 && !!catalog && !repositories.length;
+  const count = `${chosen.length} ${chosen.length === 1 ? "repository" : "repositories"}`;
+  const [title, text] = [
+    ["Where does your code live?", "Falkon reads your repositories so it can answer questions about them. It never writes to them."],
+    ["What do your teams call this?", "A Product is a group of repositories that belong together, like everything behind one thing you ship. People ask questions about one Product at a time."],
+    edit
+      ? [`Which repositories does ${edit.name} read?`, "Falkon answers only from the ones ticked. Nothing changes until you save on the next step."]
+      : ["Which repositories belong to it?", "Pick the ones people ask about together. Falkon answers only from these."],
+    edit
+      ? ["Save these changes?", "Falkon has to read the repositories you chose before it can answer from them."]
+      : ["Ready to read your code?", "Check the details. Falkon then copies these repositories to the server it runs on and reads them there."],
+  ][step];
+  const action =
+    step === 0
+      ? kept
+        ? "Continue to the name"
+        : state.provider === "github" ? "Connect to GitHub" : "Connect to GitHub Enterprise"
+      : step === 1
+        ? "Choose repositories"
+        : step === 2
+          ? chosen.length ? `Review ${count}` : "Review your choice"
+          : lost.size ? "Back to repositories" : edit ? "Save and read again" : "Start reading";
+  // Why the button is off, said beside it.
+  const missing =
+    step === 0 && !kept && !state.token.trim()
+      ? "Paste a token to continue"
+      : step === 1 && !name.trim()
+        ? "Give it a name to continue"
+        : step === 2 && catalog && !chosen.length
+          ? "Choose at least one repository"
+          : step === 3 && !catalog
+            ? "Waiting for the list of repositories"
+            : "";
   const disabled =
     busy ||
-    (step === 0 && !token) ||
-    (step === 1 && (!id || !name.trim() || !available || !products)) ||
-    (step === 2 && (!picked.length || !!repoError || !catalog));
-  function nextStep(value: number) {
-    setError("");
-    setStep(value);
-  }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (disabled) return;
-    setError("");
-    if (step === 0) {
-      setBusy(true);
-      try {
-        const connected = await api.connect({
-          provider,
-          host,
-          method: "token",
-          token,
-        });
-        setConnection(connected);
-        setToken("");
-        setStep(1);
-      } catch (error) {
-        setError(
-          error instanceof Error
-            ? error.message
-            : "Connection failed. Try again.",
-        );
-      } finally {
-        setBusy(false);
-      }
-    } else if (step < 3) setStep(step + 1);
-    else {
-      setBusy(true);
-      try {
-        const repositories = picked.map((repo) => ({
-          id: repo.id,
-          branch: selected[repo.id],
-        }));
-        if (edit) await api.edit(id, { name: name.trim(), repositories });
-        else
-          await api.setup({
-            id,
-            name: name.trim(),
-            provider,
-            host: connection?.host ?? new URL(host).host,
-            connectionId: connection!.id,
-            repositories,
-          });
-        await mutate(keys.products);
-        if (edit) await mutate(keys.product(id));
-        router.push(`/${id}/status`);
-      } catch (error) {
-        setError(
-          error instanceof Error
-            ? error.message
-            : "Indexing could not be started. Your choices are kept; try again.",
-        );
-        setBusy(false);
-      }
-    }
-  }
-  const providerName = providers.find((item) => item.id === provider)?.name;
+    !!missing ||
+    (step === 0 && !kept && !!tokenTooLong(state.token)) ||
+    // Without the list of Products the engine still refuses a taken name.
+    (step === 1 && !products && !productsError) ||
+    (step === 2 && !catalog);
+  const nameError = failure?.field === "name" ? failure.message : name.trim() && idTaken(id, products, edit) ? takenMessage : "";
+
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b bg-sidebar px-4">
-        <Link
-          href="/"
-          aria-label="Falkon home"
-          className="grid size-8 place-items-center text-foreground"
-        >
-          <Mark size={22} />
-        </Link>
-        <span className="text-input" aria-hidden="true">
-          /
-        </span>
-        <span className="text-[0.8125rem] font-medium">
-          {edit ? "Edit repositories" : "New Product"}
-        </span>
-        {name && (
-          <>
-            <span className="hidden text-input sm:inline" aria-hidden="true">
-              /
-            </span>
-            <span className="hidden truncate text-[0.8125rem] text-muted-foreground sm:inline">
-              {name}
-            </span>
-          </>
-        )}
-      </header>
-      <main
-        id="main"
-        className="flex-1 bg-[radial-gradient(ellipse_80%_50%_at_50%_-10%,var(--card),transparent)]"
-      >
-        <div className="mx-auto grid w-full max-w-[1120px] grid-cols-12 gap-x-6 gap-y-6 px-4 py-6 md:px-8 md:py-12">
-          <WizardProgress edit={edit} step={step} />
-          <form
-            className="col-span-12 lg:col-span-9"
-            onSubmit={(event) => void submit(event)}
-          >
-            <Card>
-              <CardHeader className="border-b px-6 pt-6 pb-5">
-                <h1
-                  ref={heading}
-                  tabIndex={-1}
-                  key={step}
-                  className="text-xl font-semibold tracking-[-0.015em] outline-none"
-                >
-                  {titles[step]}
+    <div className="relative isolate flex h-dvh flex-col overflow-hidden [container-type:size]">
+      <Horizon at="foot" />
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto grid max-w-[38rem] px-4 pb-16 md:px-6">
+          <header className="flex h-16 items-center justify-between gap-4">
+            {products?.length ? (
+              <Link href="/" aria-label="Falkon, home" className="rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring">
+                <Logo />
+              </Link>
+            ) : (
+              <Logo />
+            )}
+            {edit ? (
+              <Button asChild variant="ghost" size="sm">
+                <Link href={`/${edit.id}/settings`}>Cancel</Link>
+              </Button>
+            ) : (
+              !!products?.length && (
+                <Button asChild variant="ghost" size="sm">
+                  <Link href="/">Back to Falkon</Link>
+                </Button>
+              )
+            )}
+          </header>
+          <main id="main" className="grid gap-6 pt-4 md:pt-[4cqh]">
+            <WizardProgress step={step} first={first} />
+            <form
+              noValidate
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!disabled) void setup.submit(products, catalog);
+              }}
+              key={step}
+              className="grid gap-6 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300"
+            >
+              <div className="grid gap-3">
+                <h1 ref={heading} tabIndex={-1} className="display rounded-sm text-[1.75rem] leading-tight outline-none [overflow-wrap:anywhere] md:text-[2.25rem]">
+                  {title}
                 </h1>
-                <CardDescription className="max-w-[62ch] text-[0.8125rem] leading-relaxed">
-                  {descriptions[step]}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="px-6 py-6">
-                {step === 0 && (
-                  <ConnectStep
-                    provider={provider}
-                    host={host}
-                    token={token}
-                    error={error}
-                    onProvider={(value) => {
-                      setProvider(value);
-                      setHost(
-                        providers.find((item) => item.id === value)!.host,
-                      );
-                      setError("");
-                    }}
-                    onHost={setHost}
-                    onToken={(value) => {
-                      setToken(value);
-                      setError("");
-                    }}
-                  />
+                <p className="max-w-[56ch] text-base leading-7 text-muted-foreground">
+                  {step === 0 && products?.length === 0
+                    ? "Falkon reads your code to answer questions about it, showing the lines each answer comes from. It never writes to it."
+                    : text}
+                </p>
+              </div>
+              <div className="grid gap-5">
+                {step === 0 && <ConnectStep {...state} onChange={setup.change} onAddress={setup.checkAddress} />}
+                {step === 1 && <NameStep name={name} id={id} error={nameError} onName={(value) => setup.change({ name: value })} />}
+                {step === 2 && (
+                  <>
+                    <FieldError id="setup-error" message={failure?.field === "repositories" ? failure.message : ""} />
+                    {catalog ? (
+                      <RepositoryPicker
+                        connectionId={connection!.id}
+                        repositories={repositories}
+                        selected={selected}
+                        onChange={(value) => setup.choose(value, repositories)}
+                      />
+                    ) : repoError ? (
+                      <div role="alert" className="grid justify-items-start gap-3 text-[0.9375rem]">
+                        <p className="text-destructive">
+                          {repoError instanceof ApiError && repoError.status === 422
+                            ? edit
+                              ? "The code host refused this Product’s token, so Falkon can’t list its repositories. Index health shows whether the connection is failing."
+                              : "The code host no longer accepts this token. Go back and use another one."
+                            : "Falkon couldn’t list the repositories. Check that the code host is reachable, then try again. Your choices are kept."}
+                        </p>
+                        <Button type="button" variant="outline" onClick={() => void reloadRepos()}>
+                          Try again
+                        </Button>
+                      </div>
+                    ) : !connection ? (
+                      <p role="alert" className="text-destructive">This Product has no code host connection, so its repositories can’t be changed here.</p>
+                    ) : (
+                      <RepositoryPickerSkeleton />
+                    )}
+                  </>
                 )}
-                {step === 1 && (
-                  <NameStep
-                    name={name}
-                    id={id}
-                    available={available}
-                    provider={provider}
-                    connectionHost={connection?.host}
-                    onName={(value) => {
-                      setName(value);
-                      setError("");
-                    }}
-                  />
-                )}
-                {step === 2 &&
-                  (repoError ? (
-                    <ErrorState
-                      error={repoError}
-                      retry={() => void reloadRepos()}
-                    />
-                  ) : catalog ? (
-                    <RepositoryPicker
-                      connectionId={connection!.id}
-                      repositories={repositories}
-                      selected={selected}
-                      onChange={setSelected}
-                    />
-                  ) : (
-                    <RepositoryPickerSkeleton />
-                  ))}
                 {step === 3 && (
-                  <ReviewStep
-                    name={name}
-                    id={id}
-                    provider={provider}
-                    providerName={providerName}
-                    connectionHost={connection?.host}
-                    picked={picked}
-                    selected={selected}
-                  />
+                  <>
+                    <ReviewStep
+                      edit={!!edit}
+                      host={connection?.host ?? ""}
+                      name={name.trim()}
+                      id={id}
+                      chosen={chosen}
+                      missing={lost}
+                      onStep={setup.go}
+                    />
+                    <FieldError id="setup-error" message={failure?.field === "form" ? failure.message : ""} />
+                  </>
                 )}
-                {error && (
-                  <Notice
-                    tone="err"
-                    className="mt-5"
-                    title={
-                      step === 3
-                        ? "Indexing wasn’t started."
-                        : "Connection not confirmed."
-                    }
-                  >
-                    <p>{error}</p>
-                  </Notice>
+              </div>
+              <Actions hint={noRepositories ? "" : missing}>
+                {noRepositories && !edit ? (
+                  <Button type="button" size="lg" onClick={() => { setup.go(0); setup.change({ replacing: true }); }}>
+                    Use another token
+                  </Button>
+                ) : (
+                  <Button type="submit" size="lg" disabled={disabled} aria-busy={busy || undefined}>
+                    {busy && <Spinner data-icon="inline-start" />}
+                    {busy ? (step === 0 ? "Checking the token" : "Saving") : action}
+                    {!busy && <ArrowRight data-icon="inline-end" />}
+                  </Button>
                 )}
-              </CardContent>
-              <CardFooter className="flex-wrap gap-3 bg-background/40 px-6 py-4">
-                <span className="flex flex-1 items-center gap-2 text-xs text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0">
-                  {step === 0 ? (
-                    <>
-                      <LockKeyhole aria-hidden="true" />
-                      Falkon only reads from your code host.
-                    </>
-                  ) : step === 2 ? (
-                    <>
-                      <Info className="text-warning" aria-hidden="true" />
-                      <span className="hidden sm:inline">
-                        Each repository is read at the head of its chosen
-                        branch.
-                      </span>
-                      <span className="font-medium text-foreground sm:hidden">
-                        {picked.length} selected
-                      </span>
-                    </>
-                  ) : step === 3 ? (
-                    <>
-                      <Clock aria-hidden="true" />
-                      Revisions are pinned when indexing starts.
-                    </>
-                  ) : null}
-                </span>
-                {step > (edit ? 2 : 0) && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => nextStep(step - 1)}
-                  >
+                {step > first && (
+                  <Button type="button" variant="ghost" disabled={busy} onClick={setup.back}>
                     Back
                   </Button>
                 )}
-                {edit && step === 2 && (
-                  <Button asChild variant="ghost">
-                    <Link href={`/${edit.id}/settings`}>Cancel</Link>
+                {step === 0 && replacing && (
+                  <Button type="button" variant="ghost" disabled={busy} onClick={() => setup.change({ replacing: false, token: "" })}>
+                    Keep the current token
                   </Button>
                 )}
-                <Button
-                  type="submit"
-                  disabled={disabled}
-                  aria-busy={busy || undefined}
-                >
-                  {busy && <Spinner data-icon="inline-start" />}
-                  {step === 0
-                    ? "Check connection"
-                    : step === 3
-                      ? edit
-                        ? "Save and re-index"
-                        : "Start indexing"
-                      : step === 2 && picked.length
-                        ? `Continue with ${picked.length}`
-                        : "Continue"}
-                </Button>
-              </CardFooter>
-            </Card>
-          </form>
+              </Actions>
+            </form>
+          </main>
         </div>
-      </main>
+      </div>
+    </div>
+  );
+}
+
+function Actions({ hint, children }: { hint: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+      {children}
+      {hint && <span className="text-[0.8125rem] text-muted-foreground">{hint}</span>}
     </div>
   );
 }
