@@ -8,6 +8,7 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { apiKeyAccessPolicy, type Scope } from "@falkon/shared";
 import { createApp, SESSIONS, type McpHandlers } from "./app";
+import { MAX_MCP_BODY_BYTES } from "./webAdapter";
 import type { SessionBindings } from "./sessions";
 import type { ProductRegistry } from "./product";
 
@@ -278,4 +279,68 @@ test("apiKey P11: a session is bound to its principal and to the key's scope at 
     assert.equal((await call("wide-key", session)).status, 404);
     assert.deepEqual((calls as unknown as { verb: string }[]).map((c) => c.verb), ["delete"]);
   } finally { await keyed.close(); }
+});
+
+const BODY_413 = { statusCode: 413, errorCode: "PAYLOAD_TOO_LARGE", message: `Body exceeds ${MAX_MCP_BODY_BYTES} bytes.` };
+/** Sends `chunks` and never ends the request, so an answer proves the server did not wait for the whole body. */
+const unfinished = (method: string, headers: Record<string, string>, chunks: Buffer[]) =>
+  new Promise<{ status?: number; body: unknown }>((resolve, reject) => {
+    const req = http.request(`${base}/mcp/core`, { method, headers, signal: AbortSignal.timeout(5000) }, async (res) => {
+      const text = Buffer.concat(await res.toArray()).toString("utf8");
+      resolve({ status: res.statusCode, body: JSON.parse(text) });
+      req.on("error", () => undefined).destroy();
+    });
+    req.on("error", reject);
+    req.flushHeaders();
+    for (const chunk of chunks) req.write(chunk);
+  });
+
+test("an MCP body over the limit is 413 from its declared length, before it arrives", async () => {
+  const session = await open();
+  calls.length = 0;
+  for (const method of ["POST", "DELETE"])
+    assert.deepEqual(await unfinished(method, { "mcp-session-id": session, "content-length": String(MAX_MCP_BODY_BYTES + 1) }, []), { status: 413, body: BODY_413 });
+  assert.deepEqual(calls, []);
+  assert.equal((await post("core", session)).status, 200, "the session survives a refused request");
+});
+
+test("a chunked MCP body is 413 as soon as it passes the limit", async () => {
+  const session = await open();
+  calls.length = 0;
+  const chunks = [Buffer.alloc(MAX_MCP_BODY_BYTES, 0x20), Buffer.from(" ")];
+  for (const method of ["POST", "DELETE"])
+    assert.deepEqual(await unfinished(method, { "mcp-session-id": session, "transfer-encoding": "chunked" }, chunks), { status: 413, body: BODY_413 });
+  assert.deepEqual(calls, []);
+});
+
+test("a refused chunked body leaves its keep-alive connection usable", async () => {
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  const send = (body: Buffer) => new Promise<{ status?: number; port?: number }>((resolve, reject) => {
+    const req = http.request(`${base}/mcp/core`, { method: "POST", agent, headers: { "transfer-encoding": "chunked" }, signal: AbortSignal.timeout(5000) }, (res) => {
+      const port = res.socket.localPort;
+      res.on("end", () => resolve({ status: res.statusCode, port })).resume();
+    });
+    req.on("error", reject).end(body);
+  });
+  try {
+    const refused = await send(Buffer.alloc(8 * MAX_MCP_BODY_BYTES, 0x20));
+    assert.equal(refused.status, 413);
+    assert.deepEqual(await send(Buffer.from("{}")), { status: 200, port: refused.port });
+  } finally { agent.destroy(); }
+});
+
+test("an MCP body of exactly the limit is served, declared or chunked", async () => {
+  const body = Buffer.alloc(MAX_MCP_BODY_BYTES, 0x20);
+  assert.equal((await fetch(`${base}/mcp/core`, { method: "POST", body })).status, 200);
+  assert.equal((await fetch(`${base}/mcp/core`, { method: "POST", body: new Blob([body]).stream(), duplex: "half" } as RequestInit)).status, 200);
+});
+
+test("an oversized body does not get past authentication or the Product lookup", async () => {
+  const headers = { "content-length": String(MAX_MCP_BODY_BYTES + 1) };
+  const status = await new Promise((resolve, reject) => {
+    const req = http.request(`${base}/mcp/nope`, { method: "POST", headers, signal: AbortSignal.timeout(5000) }, (res) => { resolve(res.statusCode); req.on("error", () => undefined).destroy(); });
+    req.on("error", reject);
+    req.flushHeaders();
+  });
+  assert.equal(status, 404);
 });
