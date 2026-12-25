@@ -1,4 +1,5 @@
 import type { Status } from "@falkon/contracts";
+import { ApiError } from "@/lib/api/client";
 
 /** `since` is the newest finished-sync time (epoch ms, 0 for none) the page had when "Sync now" was clicked: comparing server times avoids client clock skew. */
 export const syncedSince = (status: Status | undefined) => status?.lastSync?.at ?? 0;
@@ -70,4 +71,40 @@ export function oneAtATime() {
       running = false;
     }
   };
+}
+
+/** Only a 4xx proves that nothing started: after a lost answer or a 5xx a sync may be on its way. */
+export const refused = (error: unknown) => error instanceof ApiError && error.status >= 400 && error.status < 500;
+
+/**
+ * Whether a sync asked for since `since` shows: its request is still queued, repositories are being read on a healthy
+ * connection, or a newer finish is there. A sync the worker has claimed but not yet marked shows nowhere.
+ */
+export const syncStarted = (status: Status, queuedAt: number | null, since: number) =>
+  queuedAt !== null || (status.build === "building" && status.sync !== "failed") || syncedSince(status) > since;
+
+/** The page's visits. Every way of leaving (route change, Product switch, Back) ends one, and late answers check it. */
+export function visits() {
+  let n = 0;
+  return {
+    leave: () => void n++,
+    /** Says later whether the visit it was taken in is still on. */
+    mark() {
+      const at = n;
+      return () => at === n;
+    },
+  };
+}
+
+/** Runs "Sync now" and says what became of a failed request, unless the page it was asked on has been left. */
+export async function reportSync(run: () => Promise<void>, here: () => boolean, say: (text: string) => void) {
+  try {
+    await run();
+  } catch (error) {
+    if (!here()) return;
+    if (!refused(error))
+      return say("Falkon could not confirm that the update started. Check your connection and that Falkon is running. This page keeps showing the current state.");
+    const reason = `${(error as Error).message.replace(/ ?Try again\.$/, "")} `;
+    say(`The update did not start. ${reason}Check your connection and that Falkon is running, then try again.`);
+  }
 }

@@ -14,18 +14,52 @@ export interface Health {
   works?: string;
   fails?: string;
   action: { kind: "ask" | "retry" | "settings"; label: string } | null;
+  /**
+   * Set when a new access token can be offered. "main": nothing could be read, so trying again with the same token is
+   * unlikely to help. "beside": the token still reads other repositories, so trying again comes first.
+   */
+  repair?: "main" | "beside";
 }
 
 const repositories = (n: number) => `${n} ${n === 1 ? "repository" : "repositories"}`;
+
+/** What the page and its messages both say the trouble is in. */
+function facts(product: Product, status: Status) {
+  const all = currentRepositories(product, status).map((repo) => ({ repo, label: repoState(repo, status).label }));
+  const active = all.filter((one) => one.label !== "Skipped");
+  return {
+    all,
+    active,
+    failed: active.filter((one) => one.label === "Failed").map((one) => one.repo),
+    unsynced: status.sync === "failed" || status.scenario === "failed",
+  };
+}
+
+/** What to say when the re-checks after a sync end with no result: never silence, and name what still fails. */
+export function gaveUp(product: Product, status: Status | undefined): string {
+  const rest = "This page keeps showing the current state.";
+  if (status) {
+    const { active, failed, unsynced } = facts(product, status);
+    if (unsynced || status.build === "failed") {
+      const what = !active.length
+        ? "there is still nothing to read"
+        : failed.length === 1
+          ? `${failed[0].name} still could not be read`
+          : failed.length
+            ? `${failed.length === active.length ? "your" : failed.length} repositories still could not be read`
+            : `the last ${unsynced ? "sync" : "indexing run"} still shows as failed`;
+      return `Falkon has not reported a new result yet, and ${what}. ${rest}`;
+    }
+  }
+  return `Falkon has not reported a result yet. ${rest}`;
+}
 
 /**
  * Index health in the reader's words. The page and the sidebar both read this with the same clock, so they cannot disagree.
  * `seen`: this page showed an index earlier in the visit.
  */
 export function health(product: Product, status: Status, now: number, tester = false, seen = false): Health {
-  const all = currentRepositories(product, status).map((repo) => ({ repo, label: repoState(repo, status).label }));
-  const active = all.filter((one) => one.label !== "Skipped");
-  const failed = active.filter((one) => one.label === "Failed").map((one) => one.repo);
+  const { all, active, failed, unsynced } = facts(product, status);
   const skipped = all.length - active.length;
   const indexed = !!status.generation; // Ask answers only with an index
   const age = indexed && status.generationAt !== null ? generationAge(status.generationAt, now) : "";
@@ -36,7 +70,9 @@ export function health(product: Product, status: Status, now: number, tester = f
   const ask = { kind: "ask", label: indexed ? "Ask a question" : "Choose a question to ask" } as const;
   /** What a tester cannot do becomes a question, when there is something to answer from. */
   const operator = (kind: "retry" | "settings", label: string) => (!tester ? { kind, label } : indexed ? ask : null);
-  const stopped = (of: Pick<Health, "tone" | "short" | "headline" | "detail"> & { fails?: string }): Health => ({
+  // A token can only be replaced where Falkon holds one, and only helps when a sync failed.
+  const repairable = !tester && product.provider !== "git" && !!product.connectionId;
+  const stopped = (of: Pick<Health, "tone" | "short" | "headline" | "detail" | "repair"> & { fails?: string }): Health => ({
     works: indexed ? `Asking and search, from what Falkon has already read${recent}.` : "Nothing right now. There is nothing to answer from.",
     ...of,
     fails: indexed
@@ -44,6 +80,7 @@ export function health(product: Product, status: Status, now: number, tester = f
       : "Asking and search, until a repository has been read.",
     detail: tester ? `${of.detail} Ask whoever runs Falkon to look.` : of.detail,
     action: operator("retry", "Try again"),
+    repair: repairable ? of.repair : undefined,
   });
   const worth = (what: string) =>
     product.provider === "git"
@@ -65,6 +102,7 @@ export function health(product: Product, status: Status, now: number, tester = f
       tone: "amber",
       short: "Nothing to read",
       headline: "There is nothing to read",
+      repair: unsynced ? "main" : undefined,
       detail: `Falkon skipped every repository. Worth checking: whether they still exist on ${host} and the access token can see them.`,
     });
   if (failed.length) {
@@ -73,6 +111,7 @@ export function health(product: Product, status: Status, now: number, tester = f
       return stopped({
         tone: "amber",
         short,
+        repair: "main",
         headline: indexed ? "Your repositories stopped updating" : "Falkon couldn’t read your code",
         detail: `None of the ${failed.length} repositories could be read the last time. ${worth("s")}`,
       });
@@ -90,6 +129,7 @@ export function health(product: Product, status: Status, now: number, tester = f
     return stopped({
       tone: "amber",
       short,
+      repair: rest ? "beside" : "main",
       headline: never.length
         ? `Falkon couldn’t read ${named(failed, "repositories")}`
         : `${named(failed, "repositories")} stopped updating`,
@@ -101,13 +141,13 @@ export function health(product: Product, status: Status, now: number, tester = f
           : `New changes in ${named(before, "repositories read before")}, and anything in ${named(never, "never read")}. Falkon cannot see them yet.`,
     });
   }
-  const unsynced = status.sync === "failed" || status.scenario === "failed";
   if (unsynced || status.build === "failed") {
     const lost = indexed ? (unsynced ? "Your code stopped updating" : "The latest update failed") : "Falkon couldn’t read your code";
     return stopped({
       tone: unsynced ? "amber" : "red",
       short: status.build === "failed" ? "Indexing failed" : "Last sync failed",
       headline: lost,
+      repair: unsynced ? "main" : undefined,
       detail: unsynced
         ? `The last sync with ${host} did not finish. ${worth("s")}`
         : `The last indexing run did not finish. ${worth("s")}`,

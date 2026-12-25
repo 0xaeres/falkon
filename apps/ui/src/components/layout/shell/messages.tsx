@@ -18,6 +18,11 @@ export const syncMessages = {
     syncMessages.close();
     failed = toast.error(text, { duration: Infinity, closeButton: true });
   },
+  /** A sync with nothing reported: neither good nor bad news. */
+  waiting(text: string) {
+    syncMessages.close();
+    done = toast(text, { duration: 12000, closeButton: true });
+  },
   closeDone: () => void (done !== undefined && toast.dismiss(done)),
   close() {
     syncMessages.closeDone();

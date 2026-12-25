@@ -19,3 +19,13 @@ test("a new sync or a failure closes the earlier result: opposite messages never
   syncMessages.close();
   assert.deepEqual(open(), []);
 });
+
+test("the message about no result yet is one calm message, closed by the next sync", () => {
+  syncMessages.close();
+  syncMessages.waiting("Falkon has not reported a result yet.");
+  syncMessages.waiting("Falkon has not reported a result yet.");
+  assert.deepEqual(open(), ["Falkon has not reported a result yet."]);
+  assert.notEqual((toast.getToasts()[0] as { type?: string }).type, "error");
+  syncMessages.close();
+  assert.deepEqual(open(), []);
+});
