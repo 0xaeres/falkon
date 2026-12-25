@@ -74,3 +74,64 @@ test("polling: ticks every POLL_MS, at most POLL_MAX times; stop cancels the arm
   stop();
   assert.deepEqual(cleared, [`t${POLL_MAX}`]);
 });
+
+import { oneAtATime } from "../src/features/status/sync-notice";
+
+test("two quick clicks start one sync; the next click after it ends starts another", async () => {
+  let sends = 0;
+  let finish!: () => void;
+  const once = oneAtATime();
+  const start = () => once(() => (sends++, new Promise<void>((resolve) => (finish = resolve))));
+  const first = start();
+  void start();
+  assert.equal(sends, 1);
+  finish();
+  await first;
+  void start();
+  assert.equal(sends, 2);
+  finish();
+});
+
+test("one click is reported once, however often the status is seen again", () => {
+  let pending = startSync(status({ lastSync: null })) as ReturnType<typeof startSync> | null;
+  const said: string[] = [];
+  const done = status({ lastSync: { outcome: "updated", at: 3 } });
+  for (const seen of [status({ build: "building", lastSync: null }), done, done, done]) {
+    if (!pending) break;
+    const step = stepSync(pending, seen);
+    pending = step.pending;
+    if (step.message) said.push(step.message);
+  }
+  assert.deepEqual(said, [UPDATED]);
+});
+
+const broken = (name: string, over: Partial<Status> = {}) =>
+  status({ scenario: "failed", sync: "failed", gaps: [{ count: 1, title: "Repository failed to sync", detail: name }], ...over });
+const reading = status({ generation: null, scenario: "building", build: "building", lastSync: null });
+
+test("syncing ends on a new failure, not on the one the click was about", () => {
+  assert.notEqual(stepSync(startSync(status()), broken("a")).pending, undefined);
+  assert.equal(stepSync(startSync(status()), broken("a")).pending, null);
+  let p = startSync(broken("a"));
+  p = stepSync(p, broken("a")).pending!;
+  assert.ok(p, "the same failure, unchanged: still syncing");
+  assert.equal(stepSync(p, broken("b")).pending, null);
+  // read again, then the same repository fails again: that is news
+  p = stepSync(p, reading).pending!;
+  assert.equal(stepSync(p, broken("a")).pending, null);
+});
+test("a failure during an earlier build ends syncing too", () => {
+  assert.equal(stepSync(startSync(reading), broken("a", { build: "building" })).pending, null);
+});
+test("syncing ends when the bounded re-check gives up, after the last tick", () => {
+  let next: (() => void) | null = null;
+  const seen: string[] = [];
+  startPolling(() => seen.push("tick"), (f) => (next = f), () => {}, () => seen.push("gave up"));
+  while (next) {
+    const f: () => void = next;
+    next = null;
+    f();
+  }
+  assert.equal(seen.length, POLL_MAX + 1);
+  assert.equal(seen.at(-1), "gave up");
+});

@@ -14,15 +14,27 @@ export function syncNotice(status: Status | undefined, since: number | null): st
 export interface PendingSync {
   since: number;
   waitIdle: boolean;
+  /** The failure already there, or "": only a new one ends the wait. */
+  failure: string;
 }
 
-export const startSync = (status: Status | undefined): PendingSync => ({ since: syncedSince(status), waitIdle: status?.build === "building" });
+const failureOf = (status: Status) =>
+  status.scenario === "failed" || status.sync === "failed" || status.build === "failed"
+    ? JSON.stringify(status.gaps.filter((gap) => gap.title === "Repository failed to sync"))
+    : "";
 
-/** One status observation: the notice to show (pending is then done), or the pending state to carry on with. */
+export const startSync = (status: Status | undefined): PendingSync => ({ since: syncedSince(status), waitIdle: status?.build === "building", failure: status ? failureOf(status) : "" });
+
+/** One status observation: the notice to show, or the pending state to carry on with. No pending means the wait is over: a result or a new failure. */
 export function stepSync(p: PendingSync, status: Status | undefined): { pending: PendingSync | null; message: string | null } {
+  if (status) {
+    const failure = failureOf(status);
+    if (failure && failure !== p.failure) return { pending: null, message: null };
+    if (!failure && p.failure) p = { ...p, failure: "" };
+  }
   if (p.waitIdle) {
     if (!status || status.build === "building") return { pending: p, message: null };
-    return { pending: { since: Math.max(p.since, syncedSince(status)), waitIdle: false }, message: null };
+    return { pending: { ...p, since: Math.max(p.since, syncedSince(status)), waitIdle: false }, message: null };
   }
   const message = syncNotice(status, p.since);
   return { pending: message ? null : p, message };
@@ -31,16 +43,31 @@ export function stepSync(p: PendingSync, status: Status | undefined): { pending:
 export const POLL_MS = 5000;
 export const POLL_MAX = 12;
 
-/** Re-checks while a notice is pending, in case the last change signal was lost; gives up after POLL_MAX ticks. Returns stop. */
-export function startPolling(tick: () => void, schedule: (f: () => void, ms: number) => unknown = setTimeout, clear: (t: any) => void = clearTimeout) {
+/** Re-checks while a notice is pending, in case the last change signal was lost; gives up after POLL_MAX ticks, and says so one interval later. Returns stop. */
+export function startPolling(tick: () => void, schedule: (f: () => void, ms: number) => unknown = setTimeout, clear: (t: any) => void = clearTimeout, giveUp?: () => void) {
   let n = 0;
   let timer: unknown;
   const arm = () => {
     timer = schedule(() => {
+      if (n === POLL_MAX) return giveUp?.();
       tick();
-      if (++n < POLL_MAX) arm();
+      if (++n < POLL_MAX || giveUp) arm();
     }, POLL_MS);
   };
   arm();
   return () => clear(timer);
+}
+
+/** A guard that ignores calls made while one is still running: two quick clicks start one sync. */
+export function oneAtATime() {
+  let running = false;
+  return async (run: () => Promise<void>) => {
+    if (running) return;
+    running = true;
+    try {
+      await run();
+    } finally {
+      running = false;
+    }
+  };
 }

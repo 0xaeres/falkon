@@ -13,8 +13,7 @@ import { CommandMenuBody } from "../src/components/layout/shell/command-menu";
 import { createDraft } from "../src/components/layout/draft";
 import { deleteMessages } from "../src/components/layout/shell/messages";
 import { productEventWriter } from "../src/components/layout/use-product-events";
-import { RepositoryTable } from "../src/features/status/components/repository-table";
-import { repoState } from "../src/features/status/repo-state";
+import { RepositoryList } from "../src/features/status/components/repository-list";
 import { keys } from "../src/lib/api/client";
 import { WorkspaceShell } from "../src/components/layout/workspace-shell";
 import { makeStatus, seedProducts } from "./mock-fixtures";
@@ -257,21 +256,21 @@ test("the Product is read again only when a status event says something new", ()
   assert.equal(calls.filter(([key]) => key === keys.status("p")).length, 3);
 });
 
-test("the repositories table offers testers no way to Settings", () => {
+test("the repositories list offers testers no way to Settings", () => {
   const product = seedProducts[0];
   const status = makeStatus(product);
-  const table = (tester: boolean) =>
+  const list = (tester: boolean) =>
     renderToStaticMarkup(
       <AppRouterContext.Provider value={router}>
         <PathnameContext.Provider value={`/${product.id}/status`}>
           <SWRConfig value={{ provider: () => new Map() }}>
             <WorkspaceShell tester={tester} productId={product.id} initialProduct={product}>
-              <RepositoryTable product={product} states={product.repositories.map((repo) => repoState(repo, status))} />
+              <RepositoryList product={product} repositories={product.repositories} status={status} />
             </WorkspaceShell>
           </SWRConfig>
         </PathnameContext.Provider>
       </AppRouterContext.Provider>,
     );
-  assert.ok(table(false).includes("Manage"));
-  assert.ok(!table(true).includes("Manage"));
+  assert.ok(list(false).includes("Manage"));
+  assert.ok(!list(true).includes("Manage"));
 });

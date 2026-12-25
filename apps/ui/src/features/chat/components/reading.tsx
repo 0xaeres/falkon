@@ -46,8 +46,8 @@ export function Reading({
               : failed
                 ? "None of the repositories could be read, so there is nothing to answer from yet. Index health shows what went wrong and lets you try again."
                 : chosen
-                  ? "Your question is saved. Falkon answers it as soon as this finishes."
-                  : "You can choose your first question while you wait."}
+                  ? "Your question is saved. Falkon answers it as soon as a repository has been read."
+                  : "You can choose a question while you wait. Asking works as soon as a repository has been read."}
           </p>
           {failed && (
             <Button asChild>
@@ -82,7 +82,7 @@ export function Reading({
           <section className="grid gap-2">
             <div className="flex min-h-8 items-center justify-between gap-4">
               <h2 id="first-question" className="text-[0.8125rem] text-muted-foreground">
-                Your first question
+                Your question
               </h2>
               {chosen && (
                 <Button variant="ghost" size="sm" className="-mr-3" onClick={() => onChoose("")}>
@@ -117,7 +117,7 @@ export function Reading({
                 value={own}
                 maxLength={4000}
                 onChange={(event) => setOwn(event.target.value)}
-                aria-label="Write your own first question"
+                aria-label="Write your own question"
                 placeholder="Or write your own"
               />
               <Button type="submit" variant="outline" className="h-11" disabled={!own.trim()}>

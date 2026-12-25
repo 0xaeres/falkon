@@ -6,6 +6,24 @@ import { UNDO_MS } from "../question-deletes";
 
 /** An error stays until it is dismissed. */
 export const showError = (text: string) => void toast.error(text, { duration: Infinity, closeButton: true });
+let done: string | number | undefined;
+let failed: string | number | undefined;
+/** What a sync came to. One result at a time, so opposite messages never show together. */
+export const syncMessages = {
+  done(text: string) {
+    syncMessages.close();
+    done = toast.success(text, { duration: 8000 });
+  },
+  failed(text: string) {
+    syncMessages.close();
+    failed = toast.error(text, { duration: Infinity, closeButton: true });
+  },
+  closeDone: () => void (done !== undefined && toast.dismiss(done)),
+  close() {
+    syncMessages.closeDone();
+    if (failed !== undefined) toast.dismiss(failed);
+  },
+};
 
 export const deleteMessages = {
   // The message's own countdown is the delete's: sonner stops it under the pointer and in a hidden tab.
