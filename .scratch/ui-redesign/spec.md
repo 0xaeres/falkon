@@ -120,6 +120,8 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** one route under `app/api/connections/[connectionId]/token`, `lib/api/client.ts`, one dialog in `features/status`. The engine does not change.
 - **Blocked by:** 5. **Tier:** standard. **ui:** yes. **Agent:** claude, because it handles tokens.
 
+- **Result (2026-12-25): kept.** One fix round for five review findings; the serious one was that the request carrying the token followed redirects, which a browser check reproduced before the fix. Marked tokens were found only in the body of that request. `proxy.ts` does not guard `/api/*`: the engine's beta gate refuses testers (404) and signed-out visitors (401), which a new engine test proves. Known limits that need an engine change: the engine checks a token only with the account request, so one without permission to read code is accepted and the next sync fails; and between a worker claiming a sync and marking it nothing shows that it runs, so a second Try again can queue a second sync.
+
 ### 7. Connect, Search, Settings and the small pages
 
 - **Delivers:** Connect as three steps that end with what success looks like and a first question to try in the agent; Search with example filters that fill the box when clicked; Settings grouped by purpose; matching sign-in, not-found and error pages.
@@ -170,3 +172,5 @@ Slice 4: about 628,000 Claude subagent tokens at most (two builder runs, one ver
 Slice 7: about 461,000 Claude subagent tokens (two builder runs, one verifier); Astra's review 1,523,000 input (1,409,000 cached) and 2,700 output.
 
 Correction: the app reports an agent's whole context each time, so a builder that was sent back for fixes was counted twice above. Counted once per context, slices 1 to 7 before the last two fix rounds come to between 2.3 and 2.6 million, not 3.5 million.
+
+Slice 6: about 333,000 Claude subagent tokens (one builder context, one verifier); Astra's review 807,000 input (719,000 cached) and 2,300 output.
