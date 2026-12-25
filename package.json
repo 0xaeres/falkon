@@ -19,6 +19,9 @@
       "@prisma/engines",
       "prisma",
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "@prisma/config>effect": "3.22.1"
+    }
   }
 }
