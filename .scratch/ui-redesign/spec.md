@@ -108,6 +108,8 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** `features/status/**` except `settings-view.tsx`, `app/(workspace)/[productId]/status`.
 - **Blocked by:** 2. **Tier:** standard. **ui:** yes. **Agent:** claude.
 
+- **Result (2026-12-25): kept.** One fix round for nine review findings and three of the coordinator's. The page's rules are tested against the engine's own status function. Engine fact found: "Sync now" marks every repository as being read, so for a while a ready Product cannot be told from a new one; Index health and Ask use wording that is true for both. "What Falkon can't fully see" does not appear with today's engine, which reports only failed and skipped repositories. Left for slice 6: a sync that ends without any reported change gives no message. Not checked in a browser: the tester view.
+
 ### 6. Repair a failed connection
 
 - **Delivers:** a "Replace access token" dialog on Index health when a sync has failed. It checks the token with the code host, saves it, starts a sync and says what is happening. It names the host, and says that other Products using the same connection get the new token too.
@@ -156,3 +158,5 @@ Slice 2: about 340,000 Claude subagent tokens; Astra's review 1,195,000 input (1
 Slice 3: about 636,000 Claude subagent tokens as reported by the app; Astra's review 1,626,000 input (1,516,000 cached) and 3,400 output.
 
 Total after three slices: about 1.26 million of the 1.6 million Claude subagent tokens. The five remaining slices did not fit in what was left. At the stop on 2026-12-25 the human chose to continue with slices 4 to 8 and raised the limit to 3 million.
+
+Slice 5: about 554,000 Claude subagent tokens at most (two builder runs, one verifier); Astra's review 903,000 input (811,000 cached) and 2,200 output.
