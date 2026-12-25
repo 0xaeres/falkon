@@ -7,6 +7,9 @@ import { UNDO_MS } from "../question-deletes";
 /** An error stays until it is dismissed. */
 export const showError = (text: string) => void toast.error(text, { duration: Infinity, closeButton: true });
 
+/** A short note that something was saved; it leaves by itself. */
+export const showDone = (text: string) => void toast.success(text);
+
 export const deleteMessages = {
   // The message's own countdown is the delete's: sonner stops it under the pointer and in a hidden tab.
   offer: (title: string, { undo, commit }: { undo: () => void; commit: () => void }) =>
