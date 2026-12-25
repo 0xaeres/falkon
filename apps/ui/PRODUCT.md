@@ -12,7 +12,9 @@ Next.js 16 App Router with React 19 and TypeScript (`@falkon/ui`, a workspace pa
 
 ## Users
 
-The operator of one self-hosted Falkon install: an engineer who runs it with Docker Compose and shares it with a team. They use the UI to connect a code host, define Products, check that a Product's index is current, ask questions, and copy the connection command for a coding agent.
+A teammate asking about a codebase they do not know well comes first (decided 2026-12-25). They open Falkon with a question, may never have heard the words Product, index or MCP, and should always see what to do next.
+
+The operator of one self-hosted Falkon install comes second: an engineer who runs it with Docker Compose and shares it with a team. They use the UI to connect a code host, define Products, check that a Product's index is current, ask questions, and copy the connection command for a coding agent.
 
 Coding agents (Claude Code, Codex, VS Code Copilot) are the other audience. They talk to the engine's MCP endpoint, not to the UI.
 
@@ -52,8 +54,8 @@ Every answer is scoped to one Product and cites source at a recorded revision. F
 ## Brand Commitments
 
 - The product name is **Falkon**.
-- The Falkon logo is approved and locked (2026-10-11): three swept bars forming an F and a stooping wing, with a Geist Semibold wordmark. SVG assets are in `public/brand/`.
-- Visual direction: the developer-tool category standard, executed at full craft. Quality bar: Vercel, Linear, Sourcegraph.
+- The logo and visual direction are open for replacement (2026-12-25; the lock of 2026-10-11 is lifted). The replacement keeps the name, spelled Falkon.
+- The UI is dark only.
 - GitHub appears with its proper logo.
 
 ## Product Principles

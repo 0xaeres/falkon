@@ -38,6 +38,8 @@ export function connectProductEvents(
   onState: (connected: boolean) => void,
   deps: Deps = { EventSource: EventSource as never, setTimeout, clearTimeout },
 ) {
+  // Called unbound: browser timers throw "Illegal invocation" when called as methods of `deps`.
+  const { setTimeout, clearTimeout } = deps;
   let source: Source | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
@@ -60,7 +62,7 @@ export function connectProductEvents(
       onState(false);
       if (s.readyState !== CLOSED || stopped) return;
       s.close();
-      timer = deps.setTimeout(
+      timer = setTimeout(
         open,
         RETRY_MS[Math.min(attempt++, RETRY_MS.length - 1)],
       );
@@ -69,7 +71,7 @@ export function connectProductEvents(
   open();
   return () => {
     stopped = true;
-    deps.clearTimeout(timer);
+    clearTimeout(timer);
     source?.close();
   };
 }
