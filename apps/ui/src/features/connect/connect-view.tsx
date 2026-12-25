@@ -1,332 +1,177 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import {
-  Check,
-  Copy,
-  FileJson,
-  KeyRound,
-  Network,
-  SquareTerminal,
-  Wrench,
-} from "lucide-react";
+import { useRef, type ReactNode } from "react";
+import { Check, ChevronDown, Copy } from "lucide-react";
 import { useWorkspace } from "@/components/layout/workspace-shell";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Page, PageHeader } from "@/components/ui/primitives";
+import { starters } from "@/features/chat/lib/suggestions";
 import type { Snippets } from "./connect";
 import { TOOLS } from "./tools";
-import { tryCopy } from "./copy";
+import { CopyNote, useCopy } from "./use-copy";
 
 const CLIENTS = [
   {
     id: "claude",
     label: "Claude Code",
-    icon: SquareTerminal,
-    wrap: true,
-    where:
-      "Run in a terminal. Claude Code registers the server for this machine.",
+    where: "Run this in a terminal. Claude Code registers the server for this machine.",
     note: "Export FALKON_API_KEY before running.",
+    check: (server: ReactNode) => <>Start Claude Code and type /mcp. {server} should be listed as connected.</>,
   },
   {
     id: "codex",
     label: "Codex",
-    icon: SquareTerminal,
-    wrap: true,
-    where: "Run in a terminal. Codex adds the server to its config.",
+    where: "Run this in a terminal. Codex adds the server to its config.",
     note: "Export FALKON_API_KEY, and keep it set when you run Codex.",
+    check: (server: ReactNode) => <>Start Codex and type /mcp. {server} should be listed with its tools.</>,
   },
   {
     id: "vscode",
     label: "Copilot (VS Code)",
-    icon: FileJson,
-    wrap: false,
-    where: "Add to .vscode/mcp.json in your workspace.",
+    where: "Add this to .vscode/mcp.json in your workspace.",
     note: "VS Code asks for the key when the server starts.",
+    check: (server: ReactNode) => (
+      <>In VS Code, run “MCP: List Servers” from the Command Palette and start it. {server} should show as running. Then use Copilot Chat in Agent mode.</>
+    ),
   },
 ] as const;
 
-type Copy = "idle" | "copied" | "failed";
-
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const [state, setState] = useState<Copy>("idle");
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  async function copy() {
-    const next = await tryCopy(text);
-    setState(next);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setState("idle"), 2000);
-  }
+function CopyBox({ text, label, file, question, primary }: { text: string; label: string; file?: string; question?: boolean; primary?: boolean }) {
+  const code = useRef<HTMLElement>(null);
+  const [state, copy] = useCopy(text, () => code.current);
   return (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        aria-label={`Copy ${label}`}
-        onClick={() => void copy()}
-      >
-        {state === "copied" ? (
-          <Check data-icon="inline-start" />
+    <div className="grid min-w-0 justify-items-start gap-3">
+      <div className="w-full overflow-hidden rounded-xl border bg-code">
+        {file && <div className="border-b px-4 py-1.5 font-mono text-xs text-faint">{file}</div>}
+        {question ? (
+          <p className="px-4 py-3 text-[0.9375rem] leading-6 [overflow-wrap:anywhere]">
+            <span ref={code}>{text}</span>
+          </p>
         ) : (
-          <Copy data-icon="inline-start" />
+          <pre tabIndex={0} aria-label={label} className="px-4 py-3.5 font-mono text-[0.8125rem] leading-6 break-all whitespace-pre-wrap -outline-offset-2">
+            <code ref={code}>{text}</code>
+          </pre>
         )}
-        {state === "copied"
-          ? "Copied"
-          : state === "failed"
-            ? "Copy failed"
-            : "Copy"}
+      </div>
+      <Button variant={primary ? "default" : "outline"} aria-label={question ? "Copy the question" : `Copy ${label}`} onClick={() => void copy()}>
+        {state === "copied" ? <Check data-icon="inline-start" /> : <Copy data-icon="inline-start" />}
+        {state === "copied" ? "Copied" : question ? "Copy the question" : "Copy"}
       </Button>
-      <span className="sr-only" role="status">
-        {state === "copied"
-          ? "Copied"
-          : state === "failed"
-            ? "Copy failed, select the text"
-            : ""}
-      </span>
-    </>
+      <CopyNote state={state} />
+    </div>
   );
 }
 
-/** One numbered step on the client setup rail. */
-function Step({
-  n,
-  title,
-  children,
-  last,
-}: {
-  n: number;
-  title: string;
-  children: React.ReactNode;
-  last?: boolean;
-}) {
+/** One of the three steps. The number is a place in the list, not progress: Falkon cannot see an agent. */
+function Step({ n, title, children }: { n: number; title: string; children: ReactNode }) {
   return (
-    <li className="relative grid grid-cols-[28px_1fr] gap-x-4">
-      <span className="z-10 grid size-7 place-items-center rounded-full border bg-secondary font-mono text-xs text-muted-foreground">
+    <section className="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3 md:gap-x-4">
+      <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-secondary text-sm font-medium tabular-nums">
         {n}
       </span>
-      {!last && (
-        <span
-          aria-hidden="true"
-          className="absolute top-8 bottom-1 left-[13.5px] w-px bg-border"
-        />
-      )}
-      <div className={last ? "min-w-0" : "min-w-0 pb-7"}>
-        <h3 className="pt-1 text-[0.8125rem] font-medium">{title}</h3>
-        <div className="mt-1 flex flex-col gap-3 text-[0.8125rem] text-muted-foreground">
-          {children}
-        </div>
+      <h2 className="flex min-h-8 items-center text-base font-medium">
+        <span className="sr-only">Step {n}: </span>
+        {title}
+      </h2>
+      <div className="col-span-2 mt-3 grid min-w-0 gap-3 text-[0.9375rem] leading-6 text-muted-foreground md:col-span-1 md:col-start-2 [&_pre]:text-foreground [&_p>span]:text-foreground">
+        {children}
       </div>
-    </li>
+    </section>
   );
 }
 
-export function ConnectView({
-  apiKey,
-  isDefault,
-  url,
-  snippets,
-}: {
-  apiKey: boolean;
-  isDefault: boolean;
-  url: string;
-  snippets: Snippets;
-}) {
+export function ConnectView({ apiKey, isDefault, url, snippets }: { apiKey: boolean; isDefault: boolean; url: string; snippets: Snippets }) {
   const { product } = useWorkspace();
+  const question = `Use Falkon: ${starters(product.repositories)[0]}`;
+  const server = <code className="text-foreground [overflow-wrap:anywhere]">falkon-{product.id}</code>;
   return (
-    <Page>
-      <PageHeader
-        title="Connect"
-        description={<>Add {product.name} to your coding agent over MCP.</>}
-      />
+    <div className="mx-auto grid w-full max-w-[45rem] grid-cols-[minmax(0,1fr)] content-start gap-8 px-4 pt-8 pb-24 md:px-6 md:pt-16">
+      <header className="grid gap-3">
+        <h1 className="display text-2xl leading-tight md:text-[2rem]">Connect an agent</h1>
+        <p className="max-w-[60ch] text-base leading-7 text-muted-foreground [overflow-wrap:anywhere]">
+          Your coding agent can then look things up in {product.name}’s code while it works. It connects over MCP (Model Context Protocol), a
+          standard way for an agent to use outside tools.
+        </p>
+      </header>
 
-      <Card className="col-span-12 lg:col-span-8">
-        <Tabs defaultValue="claude" className="gap-0">
-          <CardHeader className="border-b pb-0">
-            <CardTitle>
-              <h2>Choose your client</h2>
-            </CardTitle>
-            <CardDescription>
-              Each client gets one command or config. Copy it, then restart the
-              agent.
-            </CardDescription>
-            <TabsList
-              variant="line"
-              className="-mb-px mt-3 h-10 w-full justify-start gap-4 p-0"
-            >
-              {CLIENTS.map(({ id, label, icon: Icon }) => (
-                <TabsTrigger key={id} value={id} className="flex-none px-0.5">
-                  <Icon />
-                  {label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </CardHeader>
-          {CLIENTS.map((client) => (
-            // Every panel is in the page so each command stays findable; only the chosen one is shown.
-            <TabsContent
-              key={client.id}
-              value={client.id}
-              forceMount
-              className="px-5 py-6 data-[state=inactive]:hidden"
-            >
-              <h2 className="sr-only">{client.label}</h2>
-              <ol>
-                <Step
-                  n={1}
-                  title={
-                    client.id === "vscode"
-                      ? "Add the server config"
-                      : "Add the server"
-                  }
-                  last={!apiKey}
-                >
-                  <p>{client.where}</p>
-                  <div className="overflow-hidden rounded-lg border bg-background">
-                    <div className="flex items-center gap-2 border-b bg-card py-1.5 pr-1.5 pl-3">
-                      <span className="flex-1 font-mono text-[0.6875rem] text-faint">
-                        {client.id === "vscode" ? ".vscode/mcp.json" : "shell"}
-                      </span>
-                      <CopyButton
-                        text={snippets[client.id]}
-                        label={`${client.label} command`}
-                      />
-                    </div>
-                    <pre
-                      tabIndex={0}
-                      aria-label={`${client.label} command`}
-                      className={
-                        client.wrap
-                          ? "px-4 py-3.5 font-mono text-[0.78rem] leading-relaxed break-all whitespace-pre-wrap text-foreground"
-                          : "overflow-x-auto px-4 py-3.5 font-mono text-[0.78rem] leading-relaxed text-foreground"
-                      }
-                    >
-                      <code>{snippets[client.id]}</code>
-                    </pre>
-                  </div>
-                </Step>
-                {apiKey && (
-                  <Step n={2} title="Provide the API key" last>
-                    <p>{client.note}</p>
-                  </Step>
-                )}
-              </ol>
-            </TabsContent>
-          ))}
-        </Tabs>
-      </Card>
+      <Tabs defaultValue="claude" className="min-w-0 gap-8">
+        <Step n={1} title="Choose your client">
+          <TabsList aria-label="Your coding agent" className="h-auto! w-full sm:w-fit">
+            {CLIENTS.map(({ id, label }) => (
+              <TabsTrigger key={id} value={id} className="h-auto min-h-10 min-w-0 px-2 leading-5 whitespace-normal sm:flex-none sm:px-5 sm:whitespace-nowrap">
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Step>
+        {CLIENTS.map((client) => (
+          // Every panel is in the page so each command stays findable; only the chosen one is shown.
+          <TabsContent key={client.id} value={client.id} forceMount className="grid min-w-0 gap-8 data-[state=inactive]:hidden">
+            <h2 className="sr-only">{client.label}</h2>
+            <Step n={2} title="Add Falkon to it">
+              <p>{client.where}</p>
+              <CopyBox primary text={snippets[client.id]} label={`${client.label} command`} file={client.id === "vscode" ? ".vscode/mcp.json" : "shell"} />
+              {apiKey && <p>{client.note}</p>}
+              {isDefault && (
+                <p>This address only works on this computer. If your agent runs on another one, set FALKON_MCP_URL where Falkon’s web app runs.</p>
+              )}
+            </Step>
+            <Step n={3} title="Try it">
+              <p>{client.check(server)} Falkon can’t see this from here, so check in the client.</p>
+              <p>Then paste this question to your agent. A good reply names files and line numbers.</p>
+              <CopyBox question text={question} label="Question" />
+            </Step>
+          </TabsContent>
+        ))}
+      </Tabs>
 
-      <div className="col-span-12 flex flex-col gap-6 lg:col-span-4">
-        <Card>
-          <CardHeader className="border-b pb-3">
-            <CardTitle>
-              <h2>Endpoint</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="flex flex-col gap-4 pt-4">
-            <div className="flex items-start gap-3">
-              <Network
-                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <div className="min-w-0 flex-1">
-                <div className="text-xs text-muted-foreground">MCP URL</div>
-                <div className="mt-0.5 font-mono text-xs break-all">{url}</div>
-              </div>
-            </div>
-            <Separator />
-            <div className="flex items-center gap-3">
-              <KeyRound
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <span className="flex-1 text-xs text-muted-foreground">
-                Authentication
-              </span>
-              <Badge variant={apiKey ? "info" : "muted"}>
-                {apiKey ? "API key" : "None"}
-              </Badge>
-            </div>
-          </CardContent>
-          {isDefault && (
-            <CardFooter className="text-xs leading-relaxed text-muted-foreground">
-              Using the local default address. Set FALKON_MCP_URL if agents
-              connect from another machine.
-            </CardFooter>
-          )}
-        </Card>
-        <Card>
-          <CardHeader className="border-b pb-3">
-            <CardTitle className="flex items-center gap-2">
-              <Wrench
-                className="size-3.5 text-muted-foreground"
-                aria-hidden="true"
-              />
-              <h2>Tools</h2>
-              <Badge variant="muted" className="ml-auto font-mono">
-                {TOOLS.length}
-              </Badge>
-            </CardTitle>
-            <CardDescription>
-              What your agent can call once connected.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <ul aria-label="Tools" className="flex flex-wrap gap-1.5">
-              {TOOLS.map((tool) => (
-                <li key={tool}>
-                  <Badge
-                    variant="outline"
-                    className="font-mono font-normal text-muted-foreground"
-                  >
+      <details className="group border-y">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg py-3 outline-none focus-visible:ring-[3px] focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span className="block text-[0.9375rem] font-medium">Details</span>
+            <span className="block text-[0.8125rem] text-muted-foreground">The address, how it signs in, and the tools your agent gets.</span>
+          </span>
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true" />
+        </summary>
+        <dl className="grid gap-4 pt-3 pb-6 text-[0.9375rem]">
+          <div>
+            <dt className="text-[0.8125rem] text-muted-foreground">MCP URL</dt>
+            <dd className="font-mono text-[0.8125rem] break-all">{url}</dd>
+          </div>
+          <div>
+            <dt className="text-[0.8125rem] text-muted-foreground">Authentication</dt>
+            <dd>{apiKey ? "API key" : "None"}</dd>
+          </div>
+          <div>
+            <dt className="text-[0.8125rem] text-muted-foreground">Tools ({TOOLS.length})</dt>
+            <dd>
+              <ul aria-label="Tools" className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                {TOOLS.map((tool) => (
+                  <li key={tool} className="font-mono text-[0.8125rem] text-muted-foreground">
                     {tool}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      </div>
-    </Page>
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        </dl>
+      </details>
+    </div>
   );
 }
 
 export function ConnectSkeleton() {
   return (
-    <Page>
-      <div
-        role="status"
-        aria-label="Loading connect"
-        className="col-span-12 flex flex-col gap-2.5"
-      >
-        <Skeleton className="h-7 w-32" />
-        <Skeleton className="h-4 w-72" />
+    <div className="mx-auto grid w-full max-w-[45rem] content-start gap-8 px-4 pt-8 pb-24 md:px-6 md:pt-16">
+      <div role="status" aria-label="Loading connect" className="grid gap-3">
+        <Skeleton className="h-9 w-64" />
+        <Skeleton className="h-5 w-full" />
+        <Skeleton className="h-5 w-3/4" />
       </div>
-      <div className="col-span-12 flex flex-col gap-5 rounded-xl border bg-card p-5 lg:col-span-8">
-        <Skeleton className="h-4 w-36" />
-        <Skeleton className="h-3 w-80" />
-        <div className="flex gap-4">
-          <Skeleton className="h-5 w-24" />
-          <Skeleton className="h-5 w-16" />
-          <Skeleton className="h-5 w-32" />
-        </div>
-        <Skeleton className="h-24 w-full rounded-lg" />
-      </div>
-      <div className="col-span-12 flex flex-col gap-6 lg:col-span-4">
-        <Skeleton className="h-36 rounded-xl" />
-        <Skeleton className="h-44 rounded-xl" />
-      </div>
-    </Page>
+      <Skeleton className="h-11 w-full rounded-xl sm:w-96" />
+      <Skeleton className="h-24 w-full rounded-xl" />
+      <Skeleton className="h-10 w-24" />
+    </div>
   );
 }
