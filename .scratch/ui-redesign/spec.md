@@ -139,6 +139,10 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** fixes anywhere in `apps/ui`, the three documents.
 - **Blocked by:** 3, 4, 5, 6, 7. **Tier:** standard. **ui:** yes. **Agent:** claude, reviewed by Astra.
 
+- **Status (2026-12-25): built, not merged.** Commit a088102 on `loop/ui-redesign-s8`. Measured on the production build with the processor slowed 4 times, three runs each: 95% of frames within 16.8 ms in all nine runs, longest gap 83 ms. Ask page JavaScript 545,385 bytes against 488,455 at the base: 56,930 more, limit 61,440. Typecheck and all tests run by the coordinator pass (UI 383, API 438, backend 128, shared and originality 379; 38 skipped).
+- **Open from the finish review:** (1) deleting a Product keeps its saved first question, which can be sent if the same id is created again; (2) a follow-up sent while a resumed answer reloads can be lost; (3) on Ask, testers are pointed to controls they do not have when reading failed; (4) setup's held phone buttons can cover a focused repository row; (5) "Ask again" and Send can both be warm; (6) recent-question ages go stale and miss midnight. Notes: Ask and Index health can briefly disagree on a repository's state; one outlined disabled button still fades by opacity.
+- **Still to do:** those fixes, the three design documents, the merge. Not explained: the one-time `Date.now()` development message.
+
 ## Order
 
 1, then 2, then 3, 4 and 5 side by side, then 6 and 7 side by side, then 8. Two stops for the human: after slices 1 to 3, when the new look and the main journey can be tried in the real app, and at the end.
@@ -174,3 +178,7 @@ Slice 7: about 461,000 Claude subagent tokens (two builder runs, one verifier); 
 Correction: the app reports an agent's whole context each time, so a builder that was sent back for fixes was counted twice above. Counted once per context, slices 1 to 7 before the last two fix rounds come to between 2.3 and 2.6 million, not 3.5 million.
 
 Slice 6: about 333,000 Claude subagent tokens (one builder context, one verifier); Astra's review 807,000 input (719,000 cached) and 2,300 output.
+
+Slice 8 so far: about 328,000 Claude subagent tokens; Astra's finish review 1,816,000 input (1,686,000 cached) and 3,200 output.
+
+Total, counted once per agent context: about 3.06 million of the 3 million limit. The loop stopped here on 2026-12-25 to ask.
