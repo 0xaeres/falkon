@@ -350,3 +350,37 @@ test("a reader past its lifetime is cut as a broken connection while the turn go
   assert.deepEqual(posts, ["Where is it?"]);
   assert.equal(log.gaveUp, 0);
 });
+
+test("a thread opened while a later answer is being written shows it as its own turn, not joined to the one before", async () => {
+  const { withAsked, settledMessages } = await import("../src/features/chat/lib/answer");
+  const first = session();
+  const sent = send(first.chat);
+  await until(() => !!turn);
+  turn!.push(head);
+  const earlier: UIMessage[] = [
+    { id: "q0", role: "user", parts: [{ type: "text", text: "Earlier?" }] },
+    { id: "a0", role: "assistant", parts: [{ type: "data-answer", data: {} }] },
+  ];
+  let found = 0;
+  const page: Chat<UIMessage> = new Chat({
+    id: "t1",
+    messages: earlier,
+    transport: chatTransport("p1", () => {
+      found++;
+      page.messages = withAsked(page.messages);
+    }),
+  });
+  const resumed = page.resumeStream({ body: { threadId: "t1" } });
+  await until(() => page.status === "streaming");
+  assert.equal(found, 1);
+  assert.equal(hasAnswer(page.messages.at(-1)), false, "the new turn has no answer yet, so progress shows");
+  assert.equal(settledMessages(page.messages, true).filter(hasAnswer).length, 1, "the earlier answer stays as it is");
+  turn!.push(tail);
+  turn!.end();
+  await Promise.all([sent, resumed]);
+  assert.equal(page.messages.filter(hasAnswer).length, 2);
+  // Nothing running: no turn is added.
+  await until(() => live.read("t1").then((r) => r === undefined));
+  await page.resumeStream({ body: { threadId: "t1" } });
+  assert.equal(found, 1);
+});

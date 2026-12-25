@@ -8,8 +8,8 @@ export const textOf = (message: Pick<UIMessage, "parts">) =>
  * The chat transport: the thread to ask in comes with each `sendMessage` (`{ body: { threadId } }`, because a
  * first question creates its thread first), and only the new question goes up; the engine holds the history.
  */
-export const chatTransport = (productId: string) =>
-  new DefaultChatTransport<UIMessage>({
+export const chatTransport = (productId: string, onResume?: () => void) => {
+  const transport = new DefaultChatTransport<UIMessage>({
     api: keys.messages(productId, "new"),
     prepareSendMessagesRequest: ({ messages, body }) => ({
       api: keys.messages(productId, String(body?.threadId)),
@@ -22,3 +22,12 @@ export const chatTransport = (productId: string) =>
     // Pre-stream engine errors arrive as { error: string }; surface the engine's fixed message.
     fetch: async (input, init) => check(await fetch(input, init)),
   });
+  // Called only when an answer is being written, before any of it reaches the chat.
+  const reconnect = transport.reconnectToStream.bind(transport);
+  transport.reconnectToStream = async (options) => {
+    const stream = await reconnect(options);
+    if (stream) onResume?.();
+    return stream;
+  };
+  return transport;
+};

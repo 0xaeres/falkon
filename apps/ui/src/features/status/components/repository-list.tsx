@@ -12,7 +12,7 @@ import { repoState } from "../repo-state";
 const TONE = { green: "text-muted-foreground", red: "text-destructive", blue: "text-foreground", "": "text-muted-foreground" };
 
 /** The repositories as calm rows. While indexing, each row moves the way it does on the Reading page. */
-export function RepositoryList({ product, repositories, status }: { product: Product; repositories: Repository[]; status: Status }) {
+export function RepositoryList({ product, repositories, status, now }: { product: Product; repositories: Repository[]; status: Status; now: number }) {
   const { tester } = useWorkspace();
   const building = status.build === "building";
   return (
@@ -41,7 +41,7 @@ export function RepositoryList({ product, repositories, status }: { product: Pro
                 <div className="text-[0.8125rem] text-muted-foreground">
                   {repo.organization}
                   <span aria-hidden="true"> · </span>
-                  updated {relativeTime(repo.updated)}
+                  updated {relativeTime(repo.updated, now)}
                 </div>
               </div>
               <span className="inline-flex max-w-full min-w-0 items-center gap-1.5 text-[0.8125rem] text-muted-foreground sm:max-w-52">

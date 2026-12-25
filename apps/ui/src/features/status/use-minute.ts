@@ -17,4 +17,6 @@ export function subscribeMinute(listener: () => void) {
   };
 }
 export const currentMinute = () => Math.floor(Date.now() / MINUTE) * MINUTE;
-export const useMinute = () => useSyncExternalStore(subscribeMinute, currentMinute, currentMinute);
+/** `rendered` is the server's clock for the same HTML: while the page is taken over, ages count from it and match. */
+export const useMinute = (rendered?: number) =>
+  useSyncExternalStore(subscribeMinute, currentMinute, () => rendered ?? currentMinute());

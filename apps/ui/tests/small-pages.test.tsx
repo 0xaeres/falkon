@@ -224,3 +224,10 @@ test("not found and sign-in share the calm page with one filled button", () => {
     assert.match(html, /<main/);
   }
 });
+
+test("the sign-in and not-found pages say what they are in the browser tab", async () => {
+  const account = await import("../src/app/account/page");
+  const missing = await import("../src/app/not-found");
+  assert.equal(account.metadata.title, "Sign in");
+  assert.equal(missing.metadata.title, "Page not found");
+});

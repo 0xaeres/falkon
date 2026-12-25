@@ -33,7 +33,7 @@ export function Turn({
   return (
     <article
       className={cn(
-        "mx-auto grid w-full max-w-[45rem] content-start gap-x-12 px-4 pt-8 pb-10 md:px-6 md:pt-14 xl:max-w-[76rem] xl:grid-cols-[minmax(0,1fr)_26rem]",
+        "mx-auto grid w-full max-w-[45rem] content-start gap-x-12 px-4 pt-8 pb-10 md:px-6 md:pt-16 xl:max-w-[76rem] xl:grid-cols-[minmax(0,1fr)_26rem]",
         // Tall enough for the newest question to sit at the top of the page.
         newest && "min-h-[100cqh]",
         !first && "border-t",
@@ -214,7 +214,7 @@ function Refusal({ answer, productName, onAsk }: { answer: Answer; productName: 
 export function SourcesBeside({ answer, open, onOpen }: { answer: Answer; open: number | null; onOpen: (id: number) => void }) {
   return (
     <aside aria-label="Sources" className="hidden min-w-0 xl:block">
-      <div className="sticky top-0 -mx-1 grid max-h-[100cqh] animate-in gap-3 overflow-y-auto px-1 pb-4 duration-500 fade-in-0 slide-in-from-right-4 motion-reduce:animate-none md:-mt-14 md:pt-14">
+      <div className="sticky top-0 -mx-1 grid max-h-[100cqh] animate-in gap-3 overflow-y-auto px-1 pb-4 duration-500 fade-in-0 slide-in-from-right-4 motion-reduce:animate-none md:-mt-16 md:pt-16">
         <h3 className="text-[0.8125rem] text-muted-foreground">{sourcesTitle(answer)}</h3>
         <Sources answer={answer} open={open} onOpen={onOpen} />
       </div>

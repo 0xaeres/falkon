@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import type { Product, Status } from "@falkon/contracts";
@@ -28,6 +28,11 @@ export function Reading({
   // Kept as first shown: the list must not reshuffle under the pointer as repositories finish.
   const [suggested] = useState(() => starters(product.repositories));
   const [own, setOwn] = useState("");
+  // Arriving from setup, focus is nowhere: start at the heading. From a link, it stays on the link.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, []);
   const rows = product.repositories.map((repo) => ({ repo, state: readState(repo, status) }));
   const skipped = rows.every(({ state }) => state.label === "Skipped");
   const failed = status.build === "failed" || skipped;
@@ -37,7 +42,7 @@ export function Reading({
       <div className="mx-auto grid max-w-[38rem] gap-10 px-4 pt-8 pb-16 md:px-6 md:pt-[9cqh]">
         <header className="grid justify-items-start gap-4">
           <Mark size={44} loading={!failed} />
-          <h1 className="display text-[1.75rem] leading-tight md:text-[2.25rem]">
+          <h1 ref={heading} tabIndex={-1} className="display rounded-sm text-[1.75rem] leading-tight outline-none md:text-[2.25rem]">
             {skipped ? "There is nothing to read yet" : failed ? "Falkon couldn’t read your code" : "Reading your code"}
           </h1>
           <p role="status" className="max-w-[56ch] text-base leading-7 text-muted-foreground">

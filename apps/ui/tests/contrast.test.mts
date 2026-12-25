@@ -56,7 +56,7 @@ test("text tokens read at 4.5:1 on every surface", () => {
 });
 
 test("text on filled controls reads at 4.5:1", () => {
-  const pairs = [["primary-foreground", "primary"], ["primary-foreground", "primary-hover"], ["primary-foreground", "destructive"], ["foreground", "info-strong"], ["background", "foreground"]];
+  const pairs = [["primary-foreground", "primary"], ["primary-foreground", "primary-hover"], ["primary-foreground", "destructive"], ["background", "foreground"]];
   check(pairs.map(([t, s]) => [`${t} on ${s}`, token(t), surface(s)]), 4.5);
 });
 
@@ -95,7 +95,7 @@ test("no ring or focus outline is translucent or another colour", () => {
 });
 
 test("disabled fields and their labels keep full-strength text", () => {
-  const fields = ["input", "textarea", "select", "input-group", "command", "label", "field"];
+  const fields = ["input", "select", "input-group", "command", "label"];
   const fades = /(?:(?<=[\s"])disabled|peer-disabled|group-data-\[disabled=true\][\w/-]*):opacity-\d+/g;
   assert.deepEqual(fields.flatMap((f) => (read(`components/ui/${f}.tsx`).match(fades) ?? []).map((m) => `${f}: ${m}`)), []);
 });

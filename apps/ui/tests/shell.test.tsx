@@ -8,7 +8,7 @@ import { SWRConfig } from "swr";
 import { AppRouterContext, type AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import { createQuestionDeletes, UNDO_MS } from "../src/components/layout/question-deletes";
-import { healthLine, pages, switchHref } from "../src/components/layout/nav";
+import { healthLine, named, pages, switchHref } from "../src/components/layout/nav";
 import { CommandMenuBody } from "../src/components/layout/shell/command-menu";
 import { createDraft } from "../src/components/layout/draft";
 import { deleteMessages } from "../src/components/layout/shell/messages";
@@ -265,7 +265,7 @@ test("the repositories list offers testers no way to Settings", () => {
         <PathnameContext.Provider value={`/${product.id}/status`}>
           <SWRConfig value={{ provider: () => new Map() }}>
             <WorkspaceShell tester={tester} productId={product.id} initialProduct={product}>
-              <RepositoryList product={product} repositories={product.repositories} status={status} />
+              <RepositoryList product={product} repositories={product.repositories} status={status} now={Date.now()} />
             </WorkspaceShell>
           </SWRConfig>
         </PathnameContext.Provider>
@@ -273,4 +273,11 @@ test("the repositories list offers testers no way to Settings", () => {
     );
   assert.ok(list(false).includes("Manage"));
   assert.ok(!list(true).includes("Manage"));
+});
+
+test("a question still without its first answer is not listed under the engine's placeholder name", () => {
+  const thread = { id: "t", productId: "p", title: "New thread", updatedAt: 1 };
+  assert.equal(named(thread).title, "Unanswered question");
+  const asked = { ...thread, title: "How does a refund work?" };
+  assert.equal(named(asked), asked);
 });

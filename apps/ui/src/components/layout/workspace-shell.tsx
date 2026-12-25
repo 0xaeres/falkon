@@ -24,7 +24,7 @@ import { useProductEvents, visibleStatusError } from "./use-product-events";
 import { ReconnectingNotice } from "./reconnecting-notice";
 import { draft } from "./draft";
 import { createQuestionDeletes } from "./question-deletes";
-import { currentPage, switchHref } from "./nav";
+import { currentPage, named, switchHref } from "./nav";
 import { BetaNoticeDialog } from "./shell/beta-notice-dialog";
 import { CommandMenuBody } from "./shell/command-menu";
 import { deleteMessages, showError } from "./shell/messages";
@@ -97,7 +97,7 @@ export function WorkspaceShell({
   const opener = useRef<HTMLElement | null>(null);
   const [asked, setAsked] = useState(false); // focus belongs to the question box, not to the menu's button
   const hidden = useSyncExternalStore(deletes.subscribe, deletes.hidden, deletes.hidden);
-  const shown = threads?.filter((thread) => !hidden.has(`${productId}/${thread.id}`));
+  const shown = threads?.filter((thread) => !hidden.has(`${productId}/${thread.id}`)).map(named);
   const page = currentPage(pathname);
   useEffect(() => {
     if (threads) deletes.seen(productId, threads);

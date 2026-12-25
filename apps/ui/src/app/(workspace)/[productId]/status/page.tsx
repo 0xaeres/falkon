@@ -10,7 +10,10 @@ export const metadata: Metadata = { title: "Index health" };
 async function Status({ params }: { params: Promise<{ productId: string }> }) {
   await atRequestTime();
   const { productId } = await params;
-  return <StatusView initialStatus={await engineStatus(productId)} />;
+  const status = await engineStatus(productId);
+  // Read once per request, never at build time.
+  // eslint-disable-next-line react-hooks/purity
+  return <StatusView initialStatus={status} renderedAt={Date.now()} />;
 }
 export default function StatusPage(props: {
   params: Promise<{ productId: string }>;

@@ -21,6 +21,11 @@ export const settledMessages = (messages: UIMessage[], streaming: boolean) =>
           : -1,
       )
     : messages;
+/** A stream picked up on page load comes without its question: a turn for it, or it is joined to the answer before it. */
+export const withAsked = (messages: UIMessage[]): UIMessage[] =>
+  messages.at(-1)?.role === "user"
+    ? messages
+    : [...messages, { id: `resumed-${messages.length}`, role: "user", parts: [{ type: "text", text: "" }] }];
 /** `messagesToAnswers` that returns the same list while it is given the same message objects: every chunk makes a new array, not new finished messages. */
 export const stableAnswers = (compute = messagesToAnswers) => {
   let seen: { id: string; messages: UIMessage[]; answers: Answer[] } | undefined;

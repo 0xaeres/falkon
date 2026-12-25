@@ -226,3 +226,23 @@ test("a failed sync offers to replace the access token, and only one of the two 
   ])
     assert.doesNotMatch(html, /Replace access token/);
 });
+
+test("ages are counted from when the server drew the page, so the browser draws the same words", () => {
+  // An hour boundary passes between the server's clock and the browser's: both must say what the server said.
+  const renderedAt = Date.parse("2026-01-01T12:00:00Z");
+  const repositories = [{ ...seedProducts[0].repositories[0], updated: new Date(renderedAt - 59 * 60_000).toISOString() }];
+  const product = { ...seedProducts[0], repositories };
+  const html = renderToStaticMarkup(
+    <AppRouterContext.Provider value={router}>
+      <PathnameContext.Provider value={`/${product.id}/status`}>
+        <SWRConfig value={{ provider: () => new Map() }}>
+          <WorkspaceShell productId={product.id} initialProduct={product}>
+            <StatusView initialStatus={{ ...base, generationAt: renderedAt - 6 * 60_000 }} renderedAt={renderedAt} />
+          </WorkspaceShell>
+        </SWRConfig>
+      </PathnameContext.Provider>
+    </AppRouterContext.Provider>,
+  );
+  assert.match(main(html), /updated 59 min ago/);
+  assert.match(main(html), /6 min ago/);
+});

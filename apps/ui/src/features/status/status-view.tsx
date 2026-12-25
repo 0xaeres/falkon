@@ -22,7 +22,7 @@ import { StatusSkeleton } from "./components/status-skeleton";
 import { TokenRepair } from "./components/token-repair";
 
 /** `initialStatus` is the server's first-HTML answer; the workspace's live status (SWR, then the event stream) wins once it exists. */
-export function StatusView({ initialStatus }: { initialStatus?: Status }) {
+export function StatusView({ initialStatus, renderedAt }: { initialStatus?: Status; /** The server's clock as it drew the page. */ renderedAt?: number }) {
   const { product, status: live, tester, statusError, refreshStatus, refresh } = useWorkspace();
   const status = live ?? initialStatus;
   const [busy, setBusy] = useState(false);
@@ -97,7 +97,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
     }
   }
   const syncNow = () => reportSync(requestSync, visit.mark(), syncMessages.failed);
-  const now = useMinute(); // the sidebar's clock, so both show the same age
+  const now = useMinute(renderedAt); // the sidebar's clock, so both show the same age
   if (statusError && !live) return <ErrorState error={statusError} retry={() => void refreshStatus()} />;
   if (!status) return <StatusSkeleton />;
   const { headline, detail, works, fails, action, repair } = health(product, status, now, tester, seen);
@@ -154,7 +154,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
         )}
         {status.build === "building" && (
           <div className="flex w-full items-center gap-4">
-            <span className="text-[0.8125rem] font-medium">Indexing</span>
+            <span className="text-[0.8125rem] font-medium">Reading</span>
             <Progress value={status.progress} aria-label="Build progress" className="h-1.5 flex-1" />
             <span className="text-[0.8125rem] text-muted-foreground tabular-nums">{Math.round(status.progress)}%</span>
           </div>
@@ -179,7 +179,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
         </div>
       </header>
 
-      <RepositoryList product={product} repositories={repositories} status={status} />
+      <RepositoryList product={product} repositories={repositories} status={status} now={now} />
 
       {gaps.length > 0 && (
         <section aria-labelledby="unseen" className="grid gap-1">

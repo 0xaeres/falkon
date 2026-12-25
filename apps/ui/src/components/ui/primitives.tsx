@@ -63,52 +63,6 @@ export function Notice({
   );
 }
 
-export function PageHeader({
-  title,
-  description,
-  actions,
-}: {
-  title: ReactNode;
-  description?: ReactNode;
-  actions?: ReactNode;
-}) {
-  return (
-    <header className="col-span-12 flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="display text-2xl leading-tight">
-          {title}
-        </h1>
-        {description && (
-          <div className="mt-1.5 text-[0.8125rem] text-muted-foreground">
-            {description}
-          </div>
-        )}
-      </div>
-      {actions && <div className="flex items-center gap-2">{actions}</div>}
-    </header>
-  );
-}
-
-/** The workspace page frame: one 12-column grid every page aligns to. */
-export function Page({
-  children,
-  className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "mx-auto grid w-full max-w-[1200px] grid-cols-12 content-start gap-x-6 gap-y-6 px-4 py-6 md:px-8 md:py-8",
-        className,
-      )}
-    >
-      {children}
-    </div>
-  );
-}
-
 /** Route-level boot only: the Falkon mark, its feather catching the light. Containers use content-shaped skeletons. */
 export function LoadingMark({
   label = "Loading Product context",
