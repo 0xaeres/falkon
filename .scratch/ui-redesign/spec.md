@@ -139,7 +139,7 @@ Defaults, which stand if the plan is approved without changes:
 
 - **The loop decides alone:** wording, spacing, component structure, which tests to change with wording, small fixes inside a slice's scope.
 - **It stops and asks:** any engine or contract change, any further dependency, removing something not listed in decision 11, any change to what beta testers can reach, pushing, opening a pull request, merging.
-- **Budget:** 1.6 million subagent tokens and 5 hours of wall-clock time. The last eight-slice cycle used 818,000 tokens; this one is doubled because every slice needs visual checks.
+- **Budget:** 3 million subagent tokens (raised from 1.6 million by the human on 2026-12-25, after slices 1 to 3) and 5 hours of wall-clock time. The last eight-slice cycle used 818,000 tokens; this one is doubled because every slice needs visual checks.
 
 ## Out of scope
 
@@ -155,4 +155,4 @@ Slice 2: about 340,000 Claude subagent tokens; Astra's review 1,195,000 input (1
 
 Slice 3: about 636,000 Claude subagent tokens as reported by the app; Astra's review 1,626,000 input (1,516,000 cached) and 3,400 output.
 
-Total after three slices: about 1.26 million of the 1.6 million Claude subagent tokens. The five remaining slices do not fit in what is left; the human decides at the stop.
+Total after three slices: about 1.26 million of the 1.6 million Claude subagent tokens. The five remaining slices did not fit in what was left. At the stop on 2026-12-25 the human chose to continue with slices 4 to 8 and raised the limit to 3 million.
