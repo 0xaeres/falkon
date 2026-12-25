@@ -127,6 +127,8 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** `features/connect/**`, `features/search/**`, `settings-view.tsx`, `app/account`, `not-found.tsx`, `error.tsx`.
 - **Blocked by:** 2. **Tier:** standard. **ui:** yes. **Agent:** claude.
 
+- **Result (2026-12-25): kept.** One fix round for nine review findings. A pattern the search engine refuses gives the same answer as search being down, so the page names both causes. The spec's line that the page address holds the search was wrong: it never did, and it was not added. Left for slice 8: `saveAgentTools` is used only by its tests. Not checked: the instructions inside the three real clients, the tester view in a browser.
+
 ### 8. Finish: smoothness, whole-journey check and design record
 
 - **Delivers:** measured smoothness, a full pass from first setup to a cited answer by keyboard only and on a phone size, fixes for what that finds, and `apps/ui/DESIGN.md`, its sidecar and `PRODUCT.md` rewritten from what was built.
@@ -164,3 +166,7 @@ Total after three slices: about 1.26 million of the 1.6 million Claude subagent 
 Slice 5: about 554,000 Claude subagent tokens at most (two builder runs, one verifier); Astra's review 903,000 input (811,000 cached) and 2,200 output.
 
 Slice 4: about 628,000 Claude subagent tokens at most (two builder runs, one verifier); Astra's review 1,053,000 input (958,000 cached) and 2,500 output.
+
+Slice 7: about 461,000 Claude subagent tokens (two builder runs, one verifier); Astra's review 1,523,000 input (1,409,000 cached) and 2,700 output.
+
+Correction: the app reports an agent's whole context each time, so a builder that was sent back for fixes was counted twice above. Counted once per context, slices 1 to 7 before the last two fix rounds come to between 2.3 and 2.6 million, not 3.5 million.
