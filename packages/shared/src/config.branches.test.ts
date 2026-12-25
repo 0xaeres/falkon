@@ -57,18 +57,45 @@ test("string, boolean and numeric overrides stringify and empty env tokens fail"
   } finally { if (old === undefined) delete process.env.FALKON_EMPTY_TOKEN; else process.env.FALKON_EMPTY_TOKEN = old; }
 });
 
+/** Points Google's library at a credentials file, so it looks nowhere else and stays offline. */
+async function withGoogleCredentials(file: string, run: () => Promise<void>) {
+  const saved = process.env.GOOGLE_APPLICATION_CREDENTIALS;
+  process.env.GOOGLE_APPLICATION_CREDENTIALS = file;
+  try { await run(); } finally {
+    if (saved === undefined) delete process.env.GOOGLE_APPLICATION_CREDENTIALS; else process.env.GOOGLE_APPLICATION_CREDENTIALS = saved;
+  }
+}
+
+test("unreadable Google credentials fail the token only, with no unhandled rejection to end the process", async () => {
+  const unhandled: unknown[] = [];
+  const listen = (e: unknown) => void unhandled.push(e);
+  process.on("unhandledRejection", listen);
+  try {
+    await withGoogleCredentials(path.join(os.tmpdir(), "falkon-no-such-credentials.json"), async () => {
+      await assert.rejects(getTokenFromConfig({ googleCloudSecret: "projects/p/secrets/s/versions/1" }), /Failed to access Google Cloud secret projects\/p\/secrets\/s\/versions\/1: The file at .* does not exist/);
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    assert.deepEqual(unhandled, []);
+  } finally { process.off("unhandledRejection", listen); }
+});
+
 test("Google secret tokens trim payloads and report missing payloads or provider failures", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "falkon-google-"));
+  const credentials = path.join(dir, "credentials.json");
+  fs.writeFileSync(credentials, JSON.stringify({ type: "authorized_user", client_id: "test", client_secret: "test", refresh_token: "test" }));
   const access = mock.method(SecretManagerServiceClient.prototype, "accessSecretVersion", async () => [{ payload: { data: Buffer.from(" secret \n") } }]);
   try {
-    assert.equal(await getTokenFromConfig({ googleCloudSecret: "projects/test/secrets/token/versions/1" }), "secret");
-    assert.deepEqual(access.mock.calls[0]!.arguments[0], { name: "projects/test/secrets/token/versions/1" });
-    access.mock.mockImplementation(async (): Promise<[{}, undefined, {}]> => [{}, undefined, {}]);
-    await assert.rejects(getTokenFromConfig({ googleCloudSecret: "missing" }), /Failed to access Google Cloud secret missing: Secret missing not found/);
-    access.mock.mockImplementation(async () => { throw new Error("denied"); });
-    await assert.rejects(getTokenFromConfig({ googleCloudSecret: "denied" }), /Failed to access Google Cloud secret denied: denied/);
-    access.mock.mockImplementation(async () => { throw "offline"; });
-    await assert.rejects(getTokenFromConfig({ googleCloudSecret: "offline" }), /Failed to access Google Cloud secret offline: offline/);
-  } finally { access.mock.restore(); }
+    await withGoogleCredentials(credentials, async () => {
+      assert.equal(await getTokenFromConfig({ googleCloudSecret: "projects/test/secrets/token/versions/1" }), "secret");
+      assert.deepEqual(access.mock.calls[0]!.arguments[0], { name: "projects/test/secrets/token/versions/1" });
+      access.mock.mockImplementation(async (): Promise<[{}, undefined, {}]> => [{}, undefined, {}]);
+      await assert.rejects(getTokenFromConfig({ googleCloudSecret: "missing" }), /Failed to access Google Cloud secret missing: Secret missing not found/);
+      access.mock.mockImplementation(async () => { throw new Error("denied"); });
+      await assert.rejects(getTokenFromConfig({ googleCloudSecret: "denied" }), /Failed to access Google Cloud secret denied: denied/);
+      access.mock.mockImplementation(async () => { throw "offline"; });
+      await assert.rejects(getTokenFromConfig({ googleCloudSecret: "offline" }), /Failed to access Google Cloud secret offline: offline/);
+    });
+  } finally { access.mock.restore(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("each supported connection kind and revision settings survive loading", () => {
