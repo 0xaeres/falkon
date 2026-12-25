@@ -1,6 +1,6 @@
 # Falkon UI redesign: Blue hour
 
-Status: waiting for plan approval (gate 1). Written 2026-12-25. Base: `main` at 08e601a. Cycle branch: `loop/ui-redesign`.
+Status: plan approved by the human on 2026-12-25 without changes (gate 1). Written 2026-12-25. Base: `main` at 08e601a. Cycle branch: `loop/ui-redesign`.
 
 ## Goal
 
