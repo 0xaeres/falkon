@@ -200,3 +200,29 @@ test("only real reading gaps are called normal", () => {
   const html = main(render({ ...base, gaps: [{ count: 212, title: "Files with text evidence only", detail: "HCL" }] }));
   assert.match(html, /can’t fully see[\s\S]*normal for most[\s\S]*212[\s\S]*HCL/);
 });
+
+test("a failed sync offers to replace the access token, and only one of the two buttons is the warm one", () => {
+  const failed = (name?: number) => ({
+    ...base,
+    scenario: "failed",
+    sync: "failed",
+    gaps: name === undefined ? [] : [{ count: 1, title: "Repository failed to sync", detail: seedProducts[0].repositories[name].id }],
+  }) as Status;
+  const button = (html: string, label: string) => html.match(new RegExp(`<button[^>]*data-variant="(\\w+)"[^>]*>(?:<svg(?:(?!</svg>).)*</svg>)?${label}<`))?.[1];
+  const all = main(render(failed()));
+  assert.equal(button(all, "Replace access token"), "default");
+  assert.equal(button(all, "Try again"), "ghost");
+  const one = main(render(failed(1)));
+  assert.equal(button(one, "Replace access token"), "ghost");
+  assert.equal(button(one, "Try again"), "default");
+  // The dialog, and with it the token field, is not in the page until asked for.
+  assert.doesNotMatch(all + one, /type="password"/);
+  for (const html of [
+    render(base),
+    render(failed(), seedProducts[0], true),
+    render(failed(1), seedProducts[0], true),
+    render(failed(), { ...seedProducts[0], provider: "git" }),
+    render(failed(), { ...seedProducts[0], connectionId: undefined }),
+  ])
+    assert.doesNotMatch(html, /Replace access token/);
+});

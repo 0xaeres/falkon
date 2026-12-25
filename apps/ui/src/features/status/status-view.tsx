@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, RefreshCw } from "lucide-react";
 import { useWorkspace } from "@/components/layout/workspace-shell";
@@ -10,15 +10,16 @@ import { Progress } from "@/components/ui/progress";
 import { Spinner } from "@/components/ui/spinner";
 import { ErrorState } from "@/components/ui/primitives";
 import type { Status } from "@falkon/contracts";
-import { api } from "@/lib/api/client";
+import { api, keys } from "@/lib/api/client";
 import { generationAge } from "@/lib/format";
 import { useMinute } from "./use-minute";
-import { oneAtATime, startPolling, startSync, stepSync, type PendingSync } from "./sync-notice";
-import { health } from "./health";
+import { oneAtATime, reportSync, startPolling, startSync, stepSync, syncStarted, visits, type PendingSync } from "./sync-notice";
+import { gaveUp, health } from "./health";
 import { currentRepositories, REPOSITORY_GAPS } from "./repo-state";
 import { Details } from "./components/details";
 import { RepositoryList } from "./components/repository-list";
 import { StatusSkeleton } from "./components/status-skeleton";
+import { TokenRepair } from "./components/token-repair";
 
 /** `initialStatus` is the server's first-HTML answer; the workspace's live status (SWR, then the event stream) wins once it exists. */
 export function StatusView({ initialStatus }: { initialStatus?: Status }) {
@@ -37,8 +38,23 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   // refresh is recreated every render: held in a ref so the effect, and its tick count, restart only when a sync starts or ends
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
+  const statusRef = useRef(status);
+  const productRef = useRef(product);
+  useEffect(() => {
+    statusRef.current = status;
+    productRef.current = product;
+  }, [status, product]);
+  // A request can outlive the visit it was made in: its messages are then nobody's.
+  const [visit] = useState(visits);
+  useLayoutEffect(() => visit.leave, [visit]);
   useEffect(
-    () => (waiting ? startPolling(() => void refreshRef.current(), undefined, undefined, () => setPending(null)) : undefined),
+    () =>
+      waiting
+        ? startPolling(() => void refreshRef.current(), undefined, undefined, () => {
+            setPending(null);
+            syncMessages.waiting(gaveUp(productRef.current, statusRef.current));
+          })
+        : undefined,
     [waiting],
   );
   // A failure that shows up later, asked for or not, takes an earlier good result with it.
@@ -50,25 +66,41 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   const [seen, setSeen] = useState(false);
   if (status?.generation && !seen) setSeen(true);
   const [once] = useState(oneAtATime);
-  async function syncNow() {
+  const syncButton = useRef<HTMLButtonElement>(null);
+  const askedSince = useRef(0); // the newest finish when the last sync was asked for
+  async function requestSync(again = false) {
+    const here = visit.mark();
+    if (again) {
+      // The last request's answer was lost: it may have got through.
+      const [now, saved] = await Promise.all([api.status(keys.status(product.id)), api.product(keys.product(product.id))]);
+      if (!here()) return;
+      if (syncStarted(now, saved.queuedAt, askedSince.current)) {
+        setPending({ ...startSync(now), since: askedSince.current, waitIdle: false });
+        await refresh().catch(() => {});
+        return;
+      }
+    }
     syncMessages.close();
     setBusy(true);
-    setPending(startSync(status));
+    // Read now, not from the render the click or the dialog came from: the status may have moved since.
+    const asked = startSync(statusRef.current);
+    askedSince.current = asked.since;
+    setPending(asked);
     try {
       await api.sync(product.id, { action: "retry" });
-      await refresh();
+      await refresh().catch(() => {}); // the request got through, whatever the re-read does
     } catch (error) {
       setPending(null);
-      const reason = error instanceof Error ? `${error.message.replace(/ ?Try again\.$/, "")} ` : "";
-      syncMessages.failed(`The update did not start. ${reason}Check your connection and that Falkon is running, then try again.`);
+      throw error;
     } finally {
       setBusy(false);
     }
   }
+  const syncNow = () => reportSync(requestSync, visit.mark(), syncMessages.failed);
   const now = useMinute(); // the sidebar's clock, so both show the same age
   if (statusError && !live) return <ErrorState error={statusError} retry={() => void refreshStatus()} />;
   if (!status) return <StatusSkeleton />;
-  const { headline, detail, works, fails, action } = health(product, status, now, tester, seen);
+  const { headline, detail, works, fails, action, repair } = health(product, status, now, tester, seen);
   const retry = action?.kind === "retry";
   const syncing = busy || waiting; // until the result is in, not just until the request returns
   const gaps = status.gaps.filter((gap) => !(gap.title in REPOSITORY_GAPS)); // the rows already say those
@@ -76,7 +108,9 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
   // aria-disabled, not disabled: a disabled button would drop keyboard focus.
   const sync = !tester && (
     <Button
-      variant={retry ? "default" : "ghost"}
+      key="sync"
+      ref={syncButton}
+      variant={retry && (syncing || repair !== "main") ? "default" : "ghost"}
       aria-disabled={syncing || undefined}
       aria-busy={syncing || undefined}
       onClick={() => {
@@ -86,6 +120,17 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
       {syncing ? <Spinner data-icon="inline-start" /> : <RefreshCw data-icon="inline-start" />}
       {syncing ? "Syncing" : retry ? "Try again" : "Sync now"}
     </Button>
+  );
+  const token = !tester && product.provider !== "git" && product.connectionId && (
+    <TokenRepair
+      key="token"
+      connectionId={product.connectionId}
+      host={product.host}
+      offered={!!repair && !syncing}
+      primary={repair === "main"}
+      sync={requestSync}
+      after={() => syncButton.current}
+    />
   );
   return (
     <div className="mx-auto grid w-full max-w-[45rem] content-start gap-12 px-4 pt-8 pb-24 md:px-6 md:pt-16">
@@ -114,7 +159,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
             <span className="text-[0.8125rem] text-muted-foreground tabular-nums">{Math.round(status.progress)}%</span>
           </div>
         )}
-        {/* The next step. A repair for a stopped sync belongs in this row, beside Try again. */}
+        {/* The next step. The one that is likely to work comes first. */}
         <div className="flex flex-wrap items-center gap-2">
           {action?.kind === "ask" && (
             <Button asChild>
@@ -130,7 +175,7 @@ export function StatusView({ initialStatus }: { initialStatus?: Status }) {
               </Link>
             </Button>
           )}
-          {sync}
+          {repair === "main" ? [token, sync] : [sync, token]}
         </div>
       </header>
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { Product, Repository, Status } from "@falkon/contracts";
 import { healthLine } from "../src/components/layout/nav";
-import { health } from "../src/features/status/health";
+import { gaveUp, health } from "../src/features/status/health";
 import { seedProducts } from "./mock-fixtures";
 
 const NOW = Date.parse("2026-12-25T10:00:00Z");
@@ -89,4 +89,36 @@ test("testers get no Try again or repository choice: ask when there is something
     if (!status.generation && health(p, status, NOW).action?.kind !== "ask") assert.equal(h.action, null);
   }
   assert.match(health(product("failed"), { ...base, ...broken }, NOW, true).detail, /whoever runs Falkon/);
+});
+
+test("the token repair is the next step when nothing could be read, and beside Try again when one repository failed", () => {
+  const repair = (p: Product, over: Partial<Status>, tester = false) => health(p, { ...base, ...over }, NOW, tester).repair;
+  assert.equal(repair(product("indexed", "indexed"), broken), "main"); // the connection failed
+  assert.equal(repair(product("failed", "failed"), { ...broken, ...none, build: "failed" }), "main");
+  assert.equal(repair(product("failed"), broken), "main"); // the only repository is every repository
+  assert.equal(repair(product("skipped", "skipped"), broken), "main");
+  assert.equal(repair(product("indexed", "failed"), broken), "beside");
+  assert.equal(repair(product("indexed", "failed", "failed"), broken), "beside");
+  // No sync failed: a new token would repair nothing.
+  assert.equal(repair(product("indexed"), {}), undefined);
+  assert.equal(repair(product("indexed"), { build: "failed" }), undefined);
+  assert.equal(repair(product("skipped"), {}), undefined);
+  // Not for testers, a plain git connection, or a Product without a connection of its own.
+  assert.equal(repair(product("indexed"), broken, true), undefined);
+  assert.equal(repair({ ...product("indexed"), provider: "git" }, broken), undefined);
+  assert.equal(repair({ ...product("indexed"), connectionId: undefined }, broken), undefined);
+});
+
+test("giving up names what still fails: one repository, some, all, or the build", () => {
+  const said = (p: Product, over: Partial<Status>) => gaveUp(p, { ...base, ...over });
+  const still = (what: string) => `Falkon has not reported a new result yet, and ${what}. This page keeps showing the current state.`;
+  assert.equal(said(product("indexed", "indexed", "indexed", "failed"), broken), still("repo-3 still could not be read"));
+  assert.equal(said(product("indexed", "failed", "failed"), broken), still("2 repositories still could not be read"));
+  assert.equal(said(product("failed", "failed"), broken), still("your repositories still could not be read"));
+  assert.equal(said(product("indexed"), { build: "failed" }), still("the last indexing run still shows as failed"));
+  assert.equal(said(product("indexed"), broken), still("the last sync still shows as failed"));
+  assert.equal(said(product("skipped"), broken), still("there is still nothing to read"));
+  const calm = "Falkon has not reported a result yet. This page keeps showing the current state.";
+  assert.equal(said(product("indexed"), {}), calm);
+  assert.equal(gaveUp(product("indexed"), undefined), calm);
 });

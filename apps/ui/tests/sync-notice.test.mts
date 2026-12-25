@@ -135,3 +135,45 @@ test("syncing ends when the bounded re-check gives up, after the last tick", () 
   assert.equal(seen.length, POLL_MAX + 1);
   assert.equal(seen.at(-1), "gave up");
 });
+
+import { reportSync, syncStarted, visits } from "../src/features/status/sync-notice";
+import { ApiError } from "../src/lib/api/client";
+
+test("only a clear refusal says the update did not start", async () => {
+  const said: string[] = [];
+  const fail = (error: unknown) => reportSync(async () => Promise.reject(error), () => true, (text) => said.push(text));
+  for (const refusal of [new ApiError("Not allowed.", 403), new ApiError("Unknown Product.", 404)]) await fail(refusal);
+  for (const text of said) assert.match(text, /^The update did not start\./);
+  said.length = 0;
+  for (const lost of [new TypeError("Failed to fetch"), new DOMException("timed out", "TimeoutError"), new ApiError("Falkon is unavailable. Try again.", 502)])
+    await fail(lost);
+  assert.equal(said.length, 3);
+  for (const text of said) {
+    assert.match(text, /could not confirm that the update started/);
+    assert.doesNotMatch(text, /did not start/);
+  }
+});
+
+// Product switch, route change and browser Back all run the page's cleanup, which is leave().
+test("a failure that lands after the page was left says nothing", async () => {
+  const visit = visits();
+  const said: string[] = [];
+  let fail!: (error: unknown) => void;
+  const asked = reportSync(() => new Promise<void>((_, reject) => (fail = reject)), visit.mark(), (text) => said.push(text));
+  visit.leave();
+  fail(new ApiError("Not allowed.", 403));
+  await asked;
+  assert.deepEqual(said, []);
+  assert.equal(visit.mark()(), true, "the next visit counts");
+});
+
+test("a sync counts as started when a request is queued, a healthy build runs, or a newer finish is there", () => {
+  const failed = status({ sync: "failed", scenario: "failed" });
+  assert.equal(syncStarted(failed, null, 0), false);
+  assert.equal(syncStarted(failed, 123, 0), true);
+  assert.equal(syncStarted(status({ build: "building", sync: "current" }), null, 0), true);
+  // A first sync that failed leaves its repositories waiting for ever: that is not a running sync.
+  assert.equal(syncStarted(status({ build: "building", sync: "failed" }), null, 0), false);
+  assert.equal(syncStarted(status({ sync: "failed", lastSync: { outcome: "updated", at: 9 } }), null, 5), true);
+  assert.equal(syncStarted(status({ sync: "failed", lastSync: { outcome: "updated", at: 5 } }), null, 5), false);
+});
