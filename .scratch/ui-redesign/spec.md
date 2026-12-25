@@ -101,6 +101,8 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** `features/setup/**`, `app/setup`.
 - **Blocked by:** 2. **Tier:** standard. **ui:** yes. **Agent:** claude, because it handles tokens.
 
+- **Result (2026-12-25): kept.** One fix round for eight review findings. A browser check with marked tokens found them only in the connect request of the host they were typed for, and nowhere in addresses, storage, console or page HTML. A Product name whose id came to 64 characters could never be created; fixed. Left for slice 8: on a phone with a long name "Start reading" is below the fold; one unexplained development-only message on Ask about `Date.now()` while prerendering. Not checked in a browser: Cancel while editing.
+
 ### 5. Index health
 
 - **Delivers:** a page that opens with one sentence saying whether answers are up to date. When something stopped: what stopped, what still works, what does not, and one button. Below: the repositories, "What Falkon can't fully see", and a closed Details section holding today's facts and usage.
@@ -160,3 +162,5 @@ Slice 3: about 636,000 Claude subagent tokens as reported by the app; Astra's re
 Total after three slices: about 1.26 million of the 1.6 million Claude subagent tokens. The five remaining slices did not fit in what was left. At the stop on 2026-12-25 the human chose to continue with slices 4 to 8 and raised the limit to 3 million.
 
 Slice 5: about 554,000 Claude subagent tokens at most (two builder runs, one verifier); Astra's review 903,000 input (811,000 cached) and 2,200 output.
+
+Slice 4: about 628,000 Claude subagent tokens at most (two builder runs, one verifier); Astra's review 1,053,000 input (958,000 cached) and 2,500 output.
