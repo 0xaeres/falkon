@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { useWorkspace } from "@/components/layout/workspace-shell";
 import { ArrowUpRight, GitBranch } from "lucide-react";
 import type { Product } from "@falkon/contracts";
 import { Badge } from "@/components/ui/badge";
@@ -49,6 +50,7 @@ export function RepositoryTable({
   product: Product;
   states: ReturnType<typeof repoState>[];
 }) {
+  const { tester } = useWorkspace();
   return (
     <Card className="col-span-12">
       <CardHeader className="border-b pb-3">
@@ -58,14 +60,16 @@ export function RepositoryTable({
         <CardDescription>
           Each is read at the head of its branch.
         </CardDescription>
-        <CardAction>
-          <Button asChild variant="ghost" size="sm">
-            <Link href={`/${product.id}/settings`}>
-              Manage
-              <ArrowUpRight />
-            </Link>
-          </Button>
-        </CardAction>
+        {!tester && (
+          <CardAction>
+            <Button asChild variant="ghost" size="sm">
+              <Link href={`/${product.id}/settings`}>
+                Manage
+                <ArrowUpRight />
+              </Link>
+            </Button>
+          </CardAction>
+        )}
       </CardHeader>
       <Table>
         <TableHeader>

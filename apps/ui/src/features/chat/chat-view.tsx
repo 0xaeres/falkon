@@ -16,6 +16,7 @@ import {
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation";
 import { useWorkspace } from "@/components/layout/workspace-shell";
+import { draft } from "@/components/layout/draft";
 import { ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ErrorState, Notice } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
@@ -165,6 +166,14 @@ function ChatSession({
         isError: true,
       }),
   });
+  // A question asked from the command menu fills the box of a new question, once.
+  useEffect(() => {
+    if (threadId) return;
+    return draft.listen(product.id, (text) => {
+      setQuestion(text);
+      composer.current?.focus();
+    });
+  }, [threadId, product.id]);
   useEffect(() => {
     onError.current = (error) => {
       // A refused send (model unavailable) stored nothing: the text goes back to the composer.

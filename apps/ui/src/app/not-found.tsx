@@ -15,7 +15,7 @@ export default function NotFound() {
         This page does not exist in Falkon.
       </p>
       <Button asChild className="mt-4">
-        <Link href="/">Open status</Link>
+        <Link href="/">Go to Ask</Link>
       </Button>
     </main>
   );

@@ -6,9 +6,6 @@
   @slot;
 }
 
-/* Inside the workspace rail: shown while it is expanded, or in hover mode while hovered, keyboard-focused, or its control menu is open. */
-@custom-variant rail-open (&:where(.group\/rail[data-mode="expanded"] *, .group\/rail[data-mode="hover"]:hover *, .group\/rail[data-mode="hover"]:has(:focus-visible) *, .group\/rail[data-mode="hover"][data-menu="open"] *));
-
 /* Blue hour. Dark only: an ink-blue sky, and one warm light that means "proof" or "your next step".
    tests/contrast.test.mts holds every text, ring and field-border pair to its contrast floor. */
 :root {
@@ -151,6 +148,13 @@
       transition-duration: 1ms !important;
     }
   }
+}
+
+/* sonner draws its own faint focus ring; messages take the same opaque one as every other control. Unlayered, to beat its styles. */
+[data-sonner-toast]:focus-visible,
+[data-sonner-toast] :is([data-button], [data-close-button]):focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: 2px;
 }
 
 /* Long-form answer prose and source excerpts: typography the utilities cannot reach inside Markdown output. */
@@ -321,6 +325,11 @@
   .diagram-canvas svg .nodeLabel :is(em, i, code) {
     font-family: var(--font-mono);
     color: var(--info);
+  }
+  /* The keyboard's place in a menu, select or command list: the faint fill alone is not enough, so it gets a ring. */
+  [data-slot="command-item"][data-selected="true"],
+  :is([data-slot^="dropdown-menu"][data-slot$="item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="select-item"]):focus {
+    box-shadow: inset 0 0 0 1px var(--ring);
   }
   .search-hit mark {
     background: color-mix(in srgb, var(--warning) 22%, transparent);

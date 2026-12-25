@@ -83,6 +83,22 @@ const safeJson = (text: string): unknown => {
   }
 };
 
+/**
+ * Writes stream events into the SWR cache. Status events carry no repository states, so one that differs from the last
+ * also re-reads the Product: one request per change, nothing polls.
+ */
+export function productEventWriter(productId: string, mutate: ReturnType<typeof useSWRConfig>["mutate"]) {
+  let last = "";
+  return (name: ProductEventName, data: unknown) => {
+    void mutate(name === "status" ? keys.status(productId) : keys.threads(productId), data, { revalidate: false });
+    if (name !== "status") return;
+    const text = JSON.stringify(data);
+    if (text === last) return;
+    last = text;
+    void mutate(keys.product(productId));
+  };
+}
+
 /** The status page and thread list stay in the SWR cache; the stream writes into it. `reconnecting` is true from the first failure until the stream is open again; the shell shows its notice only once a status has loaded. */
 export function useProductEvents(productId: string) {
   const { mutate } = useSWRConfig();
@@ -92,12 +108,7 @@ export function useProductEvents(productId: string) {
     if (typeof EventSource === "undefined") return;
     return connectProductEvents(
       keys.events(productId),
-      (name, data) =>
-        void mutate(
-          name === "status" ? keys.status(productId) : keys.threads(productId),
-          data,
-          { revalidate: false },
-        ),
+      productEventWriter(productId, mutate),
       (connected) =>
         setState((was) => ({ connected, failed: was.failed || !connected })),
     );

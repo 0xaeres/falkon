@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
+import { Suspense } from "react";
+import { Messages } from "@/components/layout/shell/messages";
 import "./globals.css";
 const mona = localFont({
   src: "../../public/fonts/MonaSans-latin.woff2",
@@ -32,6 +34,10 @@ export default function RootLayout({
           Skip to content
         </a>
         {children}
+        {/* Above every page, so leaving the workspace keeps a pending Undo. The path is request data while prerendering. */}
+        <Suspense fallback={null}>
+          <Messages />
+        </Suspense>
       </body>
     </html>
   );

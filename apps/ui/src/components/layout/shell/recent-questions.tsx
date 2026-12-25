@@ -7,9 +7,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
-/** The rail's chat list, grouped by day, with new and delete controls. */
-export function ChatHistory({
-  mobile,
+/** The sidebar's recent questions, grouped by day, with new and delete controls. */
+export function RecentQuestions({
   productId,
   productName,
   pathname,
@@ -17,12 +16,10 @@ export function ChatHistory({
   threadsError,
   refreshThreads,
   creating,
-  actionError,
   onNew,
   onNavigate,
   onDelete,
 }: {
-  mobile: boolean;
   productId: string;
   productName: string;
   pathname: string;
@@ -30,57 +27,45 @@ export function ChatHistory({
   threadsError: unknown;
   refreshThreads: () => unknown;
   creating: boolean;
-  actionError: string;
   onNew: () => void;
   onNavigate: () => void;
   onDelete: (thread: ThreadSummary) => void;
 }) {
+  // The row is about to go: keep the keyboard in the list.
+  function remove(thread: ThreadSummary, button: HTMLElement) {
+    const section = button.closest("section");
+    const links = [...(section?.querySelectorAll<HTMLElement>("a") ?? [])];
+    const at = links.findIndex((link) => link.getAttribute("href")?.endsWith(`/${thread.id}`));
+    (links[at + 1] ?? links[at - 1] ?? section?.querySelector("button"))?.focus();
+    onDelete(thread);
+  }
   return (
-    <aside
-      aria-label="Chat history"
-      className={cn(
-        "flex min-h-0 flex-1 flex-col border-t border-sidebar-border",
-        !mobile &&
-          "invisible opacity-0 transition-opacity duration-150 rail-open:visible rail-open:opacity-100",
-      )}
-    >
-      <header className="flex h-10 shrink-0 items-center gap-2 pr-2 pl-4">
-        <h2 className="flex-1 text-xs font-medium whitespace-nowrap text-faint">
-          Chat history
-        </h2>
+    <section aria-label="Recent questions" className="flex min-h-32 flex-1 flex-col">
+      <header className="flex shrink-0 items-center gap-2 pb-1 pl-3">
+        <h2 className="flex-1 text-[0.8125rem] text-faint">Recent questions</h2>
         <Button
           variant="ghost"
-          size="icon-xs"
-          onClick={() => onNew()}
-          aria-label="New thread"
-          title="New thread"
+          size="icon-sm"
+          className="max-md:size-11"
+          onClick={onNew}
+          aria-label="New question"
+          title="New question"
           disabled={creating}
         >
           {creating ? <Spinner /> : <Plus />}
         </Button>
       </header>
-      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-2 pb-2">
+      <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         {threadsError && !threads ? (
-          <ErrorState
-            error={threadsError}
-            retry={() => void refreshThreads()}
-          />
+          <ErrorState error={threadsError} retry={() => void refreshThreads()} />
         ) : !threads ? (
-          <div
-            role="status"
-            aria-label="Loading chat history"
-            className="flex flex-col gap-1 p-2"
-          >
+          <div role="status" aria-label="Loading recent questions" className="flex flex-col gap-2 p-3">
             {[80, 64, 72, 52].map((width) => (
-              <Skeleton
-                key={width}
-                className="h-6"
-                style={{ width: `${width}%` }}
-              />
+              <Skeleton key={width} className="h-6" style={{ width: `${width}%` }} />
             ))}
           </div>
         ) : threads.length === 0 ? (
-          <p className="px-2 py-3 text-xs whitespace-normal text-muted-foreground">
+          <p className="px-3 py-2 text-[0.8125rem] text-muted-foreground">
             Questions you ask about {productName} are kept here.
           </p>
         ) : (
@@ -96,9 +81,7 @@ export function ChatHistory({
             return (
               items.length > 0 && (
                 <div key={day} className="mb-2">
-                  <div className="px-2 pt-2 pb-1 text-[0.6875rem] text-faint">
-                    {day}
-                  </div>
+                  <h3 className="px-3 pt-1 pb-1 text-xs text-faint">{day}</h3>
                   {items.map((thread) => {
                     const current = pathname.endsWith(`/${thread.id}`);
                     return (
@@ -106,21 +89,22 @@ export function ChatHistory({
                         <Link
                           href={`/${productId}/chat/${thread.id}`}
                           aria-current={current ? "page" : undefined}
-                          onClick={() => onNavigate()}
+                          title={thread.title}
+                          onClick={onNavigate}
                           className={cn(
-                            "block truncate rounded-md py-1.5 pr-8 pl-2 max-md:pr-11 text-[0.8125rem] text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground",
-                            current && "bg-sidebar-accent text-foreground",
+                            "block truncate rounded-lg py-2 pr-9 pl-3 text-sm text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-foreground max-md:py-3 max-md:pr-12",
+                            current && "bg-accent text-foreground",
                           )}
                         >
                           {thread.title}
                         </Link>
                         <Button
                           variant="ghost"
-                          size="icon-xs"
-                          aria-label={`Delete chat: ${thread.title}`}
-                          title="Delete chat"
-                          onClick={() => onDelete(thread)}
-                          className="absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:size-9 max-md:opacity-100"
+                          size="icon-sm"
+                          aria-label={`Delete question: ${thread.title}`}
+                          title="Delete question"
+                          onClick={(event) => remove(thread, event.currentTarget)}
+                          className="absolute top-1/2 right-0.5 -translate-y-1/2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 max-md:size-11 max-md:opacity-100"
                         >
                           <Trash2 />
                         </Button>
@@ -133,14 +117,6 @@ export function ChatHistory({
           })
         )}
       </div>
-      {actionError && (
-        <p
-          className="border-t px-4 py-3 text-xs whitespace-normal text-destructive"
-          role="alert"
-        >
-          {actionError}
-        </p>
-      )}
-    </aside>
+    </section>
   );
 }

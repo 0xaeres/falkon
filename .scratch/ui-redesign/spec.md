@@ -80,6 +80,8 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** `components/layout/**`, `app/page.tsx`, `app/(workspace)/**/layout.tsx`, their tests.
 - **Blocked by:** 1. **Tier:** standard. **ui:** yes. **Agent:** claude.
 
+- **Result (2026-12-25): kept.** One fix round. Undo now uses the message's own countdown, so a delete is never sent while its Undo is hidden or under the pointer; the message stays when leaving for setup. The repository list is re-read when a status event changes. Checked in a real browser: undo, one request after the wait, several deletes, a failed delete, focus after Escape. Known limit: more than about seven deletes within six seconds run off a phone screen. Not checked in a browser: the tester view, a hidden tab.
+
 ### 3. Ask: from the first question to the proof
 
 - **Delivers:** home with one question box on the lit horizon, starter questions and recent ones; a first visit that explains Falkon in two sentences with one warm button; the box travelling into the answer; plain progress steps; sources beside the answer, where opening one lights the sentence it proves; "What Falkon couldn't see" for gaps; an honest "not enough evidence" page; follow-up questions; and, before the first index exists, a "Reading your code" page where a first question can be chosen and is asked once when reading finishes.
@@ -144,3 +146,5 @@ A light theme, answer ratings, model-written suggestions, showing whether an age
 Prototype phase: Astra used 3,862,409 input tokens (3,748,655 of them cached) and 21,404 output tokens.
 
 Slice 1: about 284,000 Claude subagent tokens; Astra's review 902,000 input (816,000 cached) and 2,300 output.
+
+Slice 2: about 340,000 Claude subagent tokens; Astra's review 1,195,000 input (1,097,000 cached) and 2,500 output.
