@@ -17,7 +17,8 @@ import type { SearchResponse } from "@falkon/contracts";
 import { afterTyping, examples, likelyCause, searchFailure, searchWords } from "../src/features/search/query";
 import { NoResults, SearchResults } from "../src/features/search/search-view";
 import { changeThenReload, removeProduct, SettingsView } from "../src/features/status/settings-view";
-import { ApiError } from "../src/lib/api/client";
+import { ErrorState } from "../src/components/ui/primitives";
+import { api, ApiError } from "../src/lib/api/client";
 import { seedProducts } from "./mock-fixtures";
 
 const product = seedProducts[0];
@@ -230,4 +231,14 @@ test("the sign-in and not-found pages say what they are in the browser tab", asy
   const missing = await import("../src/app/not-found");
   assert.equal(account.metadata.title, "Sign in");
   assert.equal(missing.metadata.title, "Page not found");
+});
+
+test("an answer the page cannot read, or none at all, is said in plain words", async (t) => {
+  const text = (error: unknown) => renderToStaticMarkup(<ErrorState error={error} />);
+  t.mock.method(globalThis, "fetch", async () => Response.json({ scenario: "from another version" }));
+  const unreadable = await api.status("http://falkon.test/status").catch((error: unknown) => error);
+  assert.match(text(unreadable), /different versions/);
+  assert.doesNotMatch(text(unreadable), /invalid_value|\[ ?\{/);
+  assert.match(text(new TypeError("Failed to fetch")), /could not be reached/);
+  assert.match(text(new ApiError("Unknown product.", 404)), /Unknown product\./);
 });

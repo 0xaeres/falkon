@@ -141,7 +141,7 @@ Defaults, which stand if the plan is approved without changes:
 
 - **Result (2026-12-26): kept.** One fix round for the finish review's six findings, all fixed; the design record was then checked against the code, which led to four more small fixes (a lost answer to a delete or a save is no longer called a failure, a failed first build no longer shows repositories as being read, disabled text no longer fades anywhere, one leftover grey).
 - **Measured on the merged branch,** production build, processor slowed 4 times, five runs per flow: 95% of frames within 16.8 ms, at least 98.6% within 20 ms, longest gap 83 ms. Two earlier sets of runs had gaps up to 517 ms while the antivirus was scanning the new build (load 14); the set above was taken at load 4. Ask page JavaScript 545,788 bytes against 488,455 at the base: 57,333 more, limit 61,440.
-- **Tests on the merged branch:** UI 391, API 438, backend 128, contracts 28, shared with originality and scripts 396; 38 skipped. `telemetryLogger.test.ts` has a 5 second limit it exceeds when every package is tested at once; it passes alone and nothing here touches it.
+- **Tests on the merged branch:** UI 392, API 438, backend 128, contracts 28, shared with originality and scripts 396; 38 skipped. `telemetryLogger.test.ts` has a 5 second limit it exceeds when every package is tested at once; it passes alone and nothing here touches it.
 - **Known and open:** a follow-up that finishes before a slow first reload can leave the resumed question's heading blank until the page is reloaded; the one-time `Date.now()` development message was never seen again and is unexplained. Not checked: a real engine or code host, a real phone, the instructions inside the three real clients.
 
 ## Order

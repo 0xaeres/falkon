@@ -90,7 +90,12 @@ async function request<T>(
       redirect,
     }),
   );
-  return schema.parse(await response.json());
+  try {
+    return schema.parse(await response.json());
+  } catch (cause) {
+    // The schema's own message is a list of fields: for `cause`, not for the page.
+    throw new Error("Falkon sent an answer this page can’t read. Reload the page. If it keeps happening, tell whoever runs Falkon: its web app and engine may be different versions.", { cause });
+  }
 }
 export const api = {
   products: (url = keys.products) => request(url, z.array(productSchema)),

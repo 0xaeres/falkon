@@ -91,9 +91,11 @@ export function ErrorState({
     <div className="flex w-full max-w-[720px] flex-col items-start gap-4 p-6 md:p-8">
       <Notice tone="err" title="Couldn’t load this view.">
         <p>
-          {error instanceof Error
-            ? error.message
-            : "Falkon is unavailable. Try again."}
+          {error instanceof TypeError || error instanceof DOMException // no answer, or too late: the browser's own words
+            ? "Falkon could not be reached. Check your connection, then try again."
+            : error instanceof Error
+              ? error.message
+              : "Falkon is unavailable. Try again."}
         </p>
       </Notice>
       {retry && (
