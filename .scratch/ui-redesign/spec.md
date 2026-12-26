@@ -151,7 +151,7 @@ Defaults, which stand if the plan is approved without changes:
 
 - **The loop decides alone:** wording, spacing, component structure, which tests to change with wording, small fixes inside a slice's scope.
 - **It stops and asks:** any engine or contract change, any further dependency, removing something not listed in decision 11, any change to what beta testers can reach, pushing, opening a pull request, merging.
-- **Budget:** 3 million subagent tokens (raised from 1.6 million by the human on 2026-12-25, after slices 1 to 3) and 5 hours of wall-clock time. The last eight-slice cycle used 818,000 tokens; this one is doubled because every slice needs visual checks.
+- **Budget:** 3.5 million subagent tokens (raised by the human from 1.6 to 3 million on 2026-12-25 after slices 1 to 3, and to 3.5 million on 2026-12-26 to fix the finish review's findings and write the documents) and 5 hours of wall-clock time. The last eight-slice cycle used 818,000 tokens; this one is doubled because every slice needs visual checks.
 
 ## Out of scope
 
