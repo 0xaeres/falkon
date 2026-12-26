@@ -65,6 +65,7 @@ export function Turn({
 export const AnswerBody = memo(function AnswerBody({
   answer,
   newest,
+  typing = false,
   newIndex,
   asked,
   copied,
@@ -77,6 +78,8 @@ export const AnswerBody = memo(function AnswerBody({
 }: {
   answer: Answer;
   newest: boolean;
+  /** The question box has text, so its send button is the warm one. */
+  typing?: boolean;
   newIndex: boolean;
   /** The questions of this conversation, so none is suggested again. */
   asked: string[];
@@ -122,7 +125,7 @@ export const AnswerBody = memo(function AnswerBody({
       {answer.kind === "reply" ? (
         <ReplyBody answer={answer} onAsk={onAsk} />
       ) : answer.kind === "abstention" ? (
-        <Refusal answer={answer} productName={productName} onAsk={onAsk} />
+        <Refusal answer={answer} productName={productName} warm={newest && !typing} onAsk={onAsk} />
       ) : (
         <div className="answer-prose">
           {answer.paragraphs.map((paragraph, index) => {
@@ -173,14 +176,14 @@ export const AnswerBody = memo(function AnswerBody({
 });
 
 /** Falkon says why it will not answer, and what would help. An answer that was cut off is not a refusal: it can be asked again. */
-function Refusal({ answer, productName, onAsk }: { answer: Answer; productName: string; onAsk: (question: string) => void }) {
+function Refusal({ answer, productName, warm, onAsk }: { answer: Answer; productName: string; warm: boolean; onAsk: (question: string) => void }) {
   if (answer.abstention === ABSTENTION_INCOMPLETE)
     return (
       <>
         <Unseen title="This answer did not finish">
           <p>Falkon stopped before it had enough to show you. Asking again usually works.</p>
         </Unseen>
-        <Button className="justify-self-start" onClick={() => onAsk(answer.question)}>
+        <Button variant={warm ? "default" : "outline"} className="justify-self-start" onClick={() => onAsk(answer.question)}>
           Ask again <ArrowRight />
         </Button>
       </>

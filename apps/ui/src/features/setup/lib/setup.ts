@@ -133,6 +133,14 @@ function saveFailure(error: unknown, edit: boolean): Failure & { step?: number }
     };
   if (message === "The code host could not be reached.")
     return { field: "form", message: "Falkon couldn’t reach the code host, so nothing was started. Check that it is up, then try again." };
+  // Only a refusal (4xx) proves nothing happened. Trying again is safe: a name already created is said above.
+  if (status < 400 || status >= 500)
+    return {
+      field: "form",
+      message: edit
+        ? "Falkon couldn’t confirm that the changes were saved. Your choices are kept. Try again."
+        : "Falkon couldn’t confirm that it started reading. Your choices are kept. Try again.",
+    };
   return {
     field: "form",
     message: edit

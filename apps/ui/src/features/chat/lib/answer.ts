@@ -26,6 +26,14 @@ export const withAsked = (messages: UIMessage[]): UIMessage[] =>
   messages.at(-1)?.role === "user"
     ? messages
     : [...messages, { id: `resumed-${messages.length}`, role: "user", parts: [{ type: "text", text: "" }] }];
+/**
+ * The stored thread replaces the first `mark` messages, the ones it was read for. What was sent while it loaded stays; if
+ * it does not hold that much yet, nothing is replaced.
+ */
+export const mergeReload = (live: UIMessage[], stored: UIMessage[], mark: number): UIMessage[] => {
+  if (stored.length < mark) return live;
+  return live.length > mark ? [...stored.slice(0, mark), ...live.slice(mark)] : stored;
+};
 /** `messagesToAnswers` that returns the same list while it is given the same message objects: every chunk makes a new array, not new finished messages. */
 export const stableAnswers = (compute = messagesToAnswers) => {
   let seen: { id: string; messages: UIMessage[]; answers: Answer[] } | undefined;

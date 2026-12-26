@@ -136,3 +136,14 @@ test("when nothing could be read, it says so and leads to Index health", () => {
   assert.doesNotMatch(html, /role="radio"/);
   assert.match(reading(["skipped", "skipped"], { build: "idle" }), /There is nothing to read yet/);
 });
+
+test("only the newest turn's Ask again is warm, and it steps back while the box has text", () => {
+  const answer = { ...makeAnswer(seedProducts[0], "Why?", "g-1"), kind: "abstention" as const, abstention: ABSTENTION_INCOMPLETE, evidence: [] };
+  const button = (newest: boolean, typing: boolean) =>
+    renderToStaticMarkup(
+      <AnswerBody answer={answer} newest={newest} typing={typing} newIndex={false} asked={[]} copied={false} active={null} productName="P" onCopy={() => {}} onCite={() => {}} onShow={() => {}} onAsk={() => {}} />,
+    ).match(/<button[^>]*data-variant="(\w+)"[^>]*>Ask again/)![1];
+  assert.equal(button(true, false), "default");
+  assert.equal(button(true, true), "outline");
+  assert.equal(button(false, false), "outline");
+});

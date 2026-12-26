@@ -129,6 +129,7 @@ test("a failed delete's message shortens the title and keeps the instructions wh
   const text = (toast.getHistory().at(-1) as ToastT).title as string;
   assert.ok(text.length < 200);
   assert.ok(text.includes("…"));
+  assert.ok(text.startsWith("Falkon couldn’t confirm")); // the answer may be what was lost
   assert.ok(text.endsWith("Check your connection, then delete it again."));
 });
 

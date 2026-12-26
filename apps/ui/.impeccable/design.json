@@ -1,455 +1,561 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-11T11:27:25.572036+00:00",
+  "generatedAt": "2026-12-26T00:00:00Z",
   "title": "Design System: Falkon",
   "extensions": {
     "colorMeta": {
-      "bg": {
+      "background": {
         "role": "neutral",
-        "displayName": "Bg",
+        "displayName": "Background",
+        "canonical": "oklch(0.228 0.04 248)",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(0.15 0.04 248)",
+          "oklch(0.26 0.04 248)",
+          "oklch(0.38 0.04 248)",
+          "oklch(0.49 0.04 248)",
+          "oklch(0.61 0.04 248)",
+          "oklch(0.72 0.04 248)",
+          "oklch(0.84 0.04 248)",
+          "oklch(0.95 0.04 248)"
         ]
       },
-      "s1": {
+      "card": {
         "role": "neutral",
-        "displayName": "S1",
+        "displayName": "Card",
+        "canonical": "oklch(0.262 0.042 248)",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(0.15 0.042 248)",
+          "oklch(0.26 0.042 248)",
+          "oklch(0.38 0.042 248)",
+          "oklch(0.49 0.042 248)",
+          "oklch(0.61 0.042 248)",
+          "oklch(0.72 0.042 248)",
+          "oklch(0.84 0.042 248)",
+          "oklch(0.95 0.042 248)"
         ]
       },
-      "s2": {
+      "popover": {
         "role": "neutral",
-        "displayName": "S2",
+        "displayName": "Popover",
+        "canonical": "oklch(0.29 0.044 248)",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(0.15 0.044 248)",
+          "oklch(0.26 0.044 248)",
+          "oklch(0.38 0.044 248)",
+          "oklch(0.49 0.044 248)",
+          "oklch(0.61 0.044 248)",
+          "oklch(0.72 0.044 248)",
+          "oklch(0.84 0.044 248)",
+          "oklch(0.95 0.044 248)"
         ]
       },
-      "s3": {
+      "secondary": {
         "role": "neutral",
-        "displayName": "S3",
+        "displayName": "Secondary",
+        "canonical": "oklch(0.31 0.044 248)",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "line": {
-        "role": "neutral",
-        "displayName": "Line",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "line2": {
-        "role": "neutral",
-        "displayName": "Line2",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "text": {
-        "role": "primary",
-        "displayName": "Text",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(0.15 0.044 248)",
+          "oklch(0.26 0.044 248)",
+          "oklch(0.38 0.044 248)",
+          "oklch(0.49 0.044 248)",
+          "oklch(0.61 0.044 248)",
+          "oklch(0.72 0.044 248)",
+          "oklch(0.84 0.044 248)",
+          "oklch(0.95 0.044 248)"
         ]
       },
       "muted": {
         "role": "neutral",
         "displayName": "Muted",
+        "canonical": "oklch(0.286 0.042 248)",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(0.15 0.042 248)",
+          "oklch(0.26 0.042 248)",
+          "oklch(0.38 0.042 248)",
+          "oklch(0.49 0.042 248)",
+          "oklch(0.61 0.042 248)",
+          "oklch(0.72 0.042 248)",
+          "oklch(0.84 0.042 248)",
+          "oklch(0.95 0.042 248)"
         ]
       },
-      "faint": {
+      "accent": {
         "role": "neutral",
-        "displayName": "Faint",
+        "displayName": "Accent",
+        "canonical": "oklch(0.335 0.046 248)",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "blue": {
-        "role": "secondary",
-        "displayName": "Blue",
-        "tonalRamp": [
-          "oklch(15% 0.12 260)",
-          "oklch(26% 0.12 260)",
-          "oklch(38% 0.12 260)",
-          "oklch(49% 0.12 260)",
-          "oklch(61% 0.12 260)",
-          "oklch(72% 0.12 260)",
-          "oklch(84% 0.12 260)",
-          "oklch(95% 0.12 260)"
-        ]
-      },
-      "blue-soft": {
-        "role": "secondary",
-        "displayName": "Blue Soft",
-        "tonalRamp": [
-          "oklch(15% 0.12 260)",
-          "oklch(26% 0.12 260)",
-          "oklch(38% 0.12 260)",
-          "oklch(49% 0.12 260)",
-          "oklch(61% 0.12 260)",
-          "oklch(72% 0.12 260)",
-          "oklch(84% 0.12 260)",
-          "oklch(95% 0.12 260)"
-        ]
-      },
-      "amber": {
-        "role": "tertiary",
-        "displayName": "Amber",
-        "tonalRamp": [
-          "oklch(15% 0.1 75)",
-          "oklch(26% 0.1 75)",
-          "oklch(38% 0.1 75)",
-          "oklch(49% 0.1 75)",
-          "oklch(61% 0.1 75)",
-          "oklch(72% 0.1 75)",
-          "oklch(84% 0.1 75)",
-          "oklch(95% 0.1 75)"
-        ]
-      },
-      "amber-soft": {
-        "role": "tertiary",
-        "displayName": "Amber Soft",
-        "tonalRamp": [
-          "oklch(15% 0.1 75)",
-          "oklch(26% 0.1 75)",
-          "oklch(38% 0.1 75)",
-          "oklch(49% 0.1 75)",
-          "oklch(61% 0.1 75)",
-          "oklch(72% 0.1 75)",
-          "oklch(84% 0.1 75)",
-          "oklch(95% 0.1 75)"
-        ]
-      },
-      "red": {
-        "role": "tertiary",
-        "displayName": "Red",
-        "tonalRamp": [
-          "oklch(15% 0.12 25)",
-          "oklch(26% 0.12 25)",
-          "oklch(38% 0.12 25)",
-          "oklch(49% 0.12 25)",
-          "oklch(61% 0.12 25)",
-          "oklch(72% 0.12 25)",
-          "oklch(84% 0.12 25)",
-          "oklch(95% 0.12 25)"
-        ]
-      },
-      "red-soft": {
-        "role": "tertiary",
-        "displayName": "Red Soft",
-        "tonalRamp": [
-          "oklch(15% 0.12 25)",
-          "oklch(26% 0.12 25)",
-          "oklch(38% 0.12 25)",
-          "oklch(49% 0.12 25)",
-          "oklch(61% 0.12 25)",
-          "oklch(72% 0.12 25)",
-          "oklch(84% 0.12 25)",
-          "oklch(95% 0.12 25)"
-        ]
-      },
-      "green": {
-        "role": "tertiary",
-        "displayName": "Green",
-        "tonalRamp": [
-          "oklch(15% 0.1 150)",
-          "oklch(26% 0.1 150)",
-          "oklch(38% 0.1 150)",
-          "oklch(49% 0.1 150)",
-          "oklch(61% 0.1 150)",
-          "oklch(72% 0.1 150)",
-          "oklch(84% 0.1 150)",
-          "oklch(95% 0.1 150)"
+          "oklch(0.15 0.046 248)",
+          "oklch(0.26 0.046 248)",
+          "oklch(0.38 0.046 248)",
+          "oklch(0.49 0.046 248)",
+          "oklch(0.61 0.046 248)",
+          "oklch(0.72 0.046 248)",
+          "oklch(0.84 0.046 248)",
+          "oklch(0.95 0.046 248)"
         ]
       },
       "sidebar": {
         "role": "neutral",
         "displayName": "Sidebar",
+        "canonical": "oklch(0.205 0.038 249)",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(0.15 0.038 249)",
+          "oklch(0.26 0.038 249)",
+          "oklch(0.38 0.038 249)",
+          "oklch(0.49 0.038 249)",
+          "oklch(0.61 0.038 249)",
+          "oklch(0.72 0.038 249)",
+          "oklch(0.84 0.038 249)",
+          "oklch(0.95 0.038 249)"
         ]
       },
-      "blue-active": {
-        "role": "secondary",
-        "displayName": "Blue Active",
+      "sidebar-accent": {
+        "role": "neutral",
+        "displayName": "Sidebar Accent",
+        "canonical": "oklch(0.86 0.05 235 / 0.09)",
         "tonalRamp": [
-          "oklch(15% 0.12 260)",
-          "oklch(26% 0.12 260)",
-          "oklch(38% 0.12 260)",
-          "oklch(49% 0.12 260)",
-          "oklch(61% 0.12 260)",
-          "oklch(72% 0.12 260)",
-          "oklch(84% 0.12 260)",
-          "oklch(95% 0.12 260)"
+          "oklch(0.15 0.05 235)",
+          "oklch(0.26 0.05 235)",
+          "oklch(0.38 0.05 235)",
+          "oklch(0.49 0.05 235)",
+          "oklch(0.61 0.05 235)",
+          "oklch(0.72 0.05 235)",
+          "oklch(0.84 0.05 235)",
+          "oklch(0.95 0.05 235)"
+        ]
+      },
+      "field": {
+        "role": "neutral",
+        "displayName": "Field",
+        "canonical": "oklch(0.17 0.034 250 / 0.6)",
+        "tonalRamp": [
+          "oklch(0.15 0.034 250)",
+          "oklch(0.26 0.034 250)",
+          "oklch(0.38 0.034 250)",
+          "oklch(0.49 0.034 250)",
+          "oklch(0.61 0.034 250)",
+          "oklch(0.72 0.034 250)",
+          "oklch(0.84 0.034 250)",
+          "oklch(0.95 0.034 250)"
+        ]
+      },
+      "code": {
+        "role": "neutral",
+        "displayName": "Code",
+        "canonical": "oklch(0.178 0.034 250)",
+        "tonalRamp": [
+          "oklch(0.15 0.034 250)",
+          "oklch(0.26 0.034 250)",
+          "oklch(0.38 0.034 250)",
+          "oklch(0.49 0.034 250)",
+          "oklch(0.61 0.034 250)",
+          "oklch(0.72 0.034 250)",
+          "oklch(0.84 0.034 250)",
+          "oklch(0.95 0.034 250)"
+        ]
+      },
+      "scrim": {
+        "role": "neutral",
+        "displayName": "Scrim",
+        "canonical": "oklch(0.14 0.035 250 / 0.66)",
+        "tonalRamp": [
+          "oklch(0.15 0.035 250)",
+          "oklch(0.26 0.035 250)",
+          "oklch(0.38 0.035 250)",
+          "oklch(0.49 0.035 250)",
+          "oklch(0.61 0.035 250)",
+          "oklch(0.72 0.035 250)",
+          "oklch(0.84 0.035 250)",
+          "oklch(0.95 0.035 250)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Foreground",
+        "canonical": "oklch(0.968 0.008 85)",
+        "tonalRamp": [
+          "oklch(0.15 0.008 85)",
+          "oklch(0.26 0.008 85)",
+          "oklch(0.38 0.008 85)",
+          "oklch(0.49 0.008 85)",
+          "oklch(0.61 0.008 85)",
+          "oklch(0.72 0.008 85)",
+          "oklch(0.84 0.008 85)",
+          "oklch(0.95 0.008 85)"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Muted Foreground",
+        "canonical": "oklch(0.79 0.026 235)",
+        "tonalRamp": [
+          "oklch(0.15 0.026 235)",
+          "oklch(0.26 0.026 235)",
+          "oklch(0.38 0.026 235)",
+          "oklch(0.49 0.026 235)",
+          "oklch(0.61 0.026 235)",
+          "oklch(0.72 0.026 235)",
+          "oklch(0.84 0.026 235)",
+          "oklch(0.95 0.026 235)"
+        ]
+      },
+      "faint": {
+        "role": "neutral",
+        "displayName": "Faint",
+        "canonical": "oklch(0.72 0.032 240)",
+        "tonalRamp": [
+          "oklch(0.15 0.032 240)",
+          "oklch(0.26 0.032 240)",
+          "oklch(0.38 0.032 240)",
+          "oklch(0.49 0.032 240)",
+          "oklch(0.61 0.032 240)",
+          "oklch(0.72 0.032 240)",
+          "oklch(0.84 0.032 240)",
+          "oklch(0.95 0.032 240)"
+        ]
+      },
+      "primary": {
+        "role": "primary",
+        "displayName": "Primary",
+        "canonical": "oklch(0.878 0.106 84)",
+        "tonalRamp": [
+          "oklch(0.15 0.106 84)",
+          "oklch(0.26 0.106 84)",
+          "oklch(0.38 0.106 84)",
+          "oklch(0.49 0.106 84)",
+          "oklch(0.61 0.106 84)",
+          "oklch(0.72 0.106 84)",
+          "oklch(0.84 0.106 84)",
+          "oklch(0.95 0.106 84)"
         ]
       },
       "primary-hover": {
-        "role": "neutral",
+        "role": "primary",
         "displayName": "Primary Hover",
+        "canonical": "oklch(0.915 0.092 86)",
         "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(26% 0 0)",
-          "oklch(38% 0 0)",
-          "oklch(49% 0 0)",
-          "oklch(61% 0 0)",
-          "oklch(72% 0 0)",
-          "oklch(84% 0 0)",
-          "oklch(95% 0 0)"
+          "oklch(0.15 0.092 86)",
+          "oklch(0.26 0.092 86)",
+          "oklch(0.38 0.092 86)",
+          "oklch(0.49 0.092 86)",
+          "oklch(0.61 0.092 86)",
+          "oklch(0.72 0.092 86)",
+          "oklch(0.84 0.092 86)",
+          "oklch(0.95 0.092 86)"
+        ]
+      },
+      "primary-foreground": {
+        "role": "primary",
+        "displayName": "Primary Foreground",
+        "canonical": "oklch(0.235 0.045 250)",
+        "tonalRamp": [
+          "oklch(0.15 0.045 250)",
+          "oklch(0.26 0.045 250)",
+          "oklch(0.38 0.045 250)",
+          "oklch(0.49 0.045 250)",
+          "oklch(0.61 0.045 250)",
+          "oklch(0.72 0.045 250)",
+          "oklch(0.84 0.045 250)",
+          "oklch(0.95 0.045 250)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Border",
+        "canonical": "oklch(0.86 0.05 235 / 0.13)",
+        "tonalRamp": [
+          "oklch(0.15 0.05 235)",
+          "oklch(0.26 0.05 235)",
+          "oklch(0.38 0.05 235)",
+          "oklch(0.49 0.05 235)",
+          "oklch(0.61 0.05 235)",
+          "oklch(0.72 0.05 235)",
+          "oklch(0.84 0.05 235)",
+          "oklch(0.95 0.05 235)"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Input",
+        "canonical": "oklch(0.86 0.05 235 / 0.48)",
+        "tonalRamp": [
+          "oklch(0.15 0.05 235)",
+          "oklch(0.26 0.05 235)",
+          "oklch(0.38 0.05 235)",
+          "oklch(0.49 0.05 235)",
+          "oklch(0.61 0.05 235)",
+          "oklch(0.72 0.05 235)",
+          "oklch(0.84 0.05 235)",
+          "oklch(0.95 0.05 235)"
+        ]
+      },
+      "ring": {
+        "role": "secondary",
+        "displayName": "Ring",
+        "canonical": "oklch(0.82 0.09 215)",
+        "tonalRamp": [
+          "oklch(0.15 0.09 215)",
+          "oklch(0.26 0.09 215)",
+          "oklch(0.38 0.09 215)",
+          "oklch(0.49 0.09 215)",
+          "oklch(0.61 0.09 215)",
+          "oklch(0.72 0.09 215)",
+          "oklch(0.84 0.09 215)",
+          "oklch(0.95 0.09 215)"
+        ]
+      },
+      "info": {
+        "role": "tertiary",
+        "displayName": "Info",
+        "canonical": "oklch(0.8 0.092 215)",
+        "tonalRamp": [
+          "oklch(0.15 0.092 215)",
+          "oklch(0.26 0.092 215)",
+          "oklch(0.38 0.092 215)",
+          "oklch(0.49 0.092 215)",
+          "oklch(0.61 0.092 215)",
+          "oklch(0.72 0.092 215)",
+          "oklch(0.84 0.092 215)",
+          "oklch(0.95 0.092 215)"
+        ]
+      },
+      "success": {
+        "role": "tertiary",
+        "displayName": "Success",
+        "canonical": "oklch(0.83 0.115 168)",
+        "tonalRamp": [
+          "oklch(0.15 0.115 168)",
+          "oklch(0.26 0.115 168)",
+          "oklch(0.38 0.115 168)",
+          "oklch(0.49 0.115 168)",
+          "oklch(0.61 0.115 168)",
+          "oklch(0.72 0.115 168)",
+          "oklch(0.84 0.115 168)",
+          "oklch(0.95 0.115 168)"
+        ]
+      },
+      "warning": {
+        "role": "tertiary",
+        "displayName": "Warning",
+        "canonical": "oklch(0.785 0.122 45)",
+        "tonalRamp": [
+          "oklch(0.15 0.122 45)",
+          "oklch(0.26 0.122 45)",
+          "oklch(0.38 0.122 45)",
+          "oklch(0.49 0.122 45)",
+          "oklch(0.61 0.122 45)",
+          "oklch(0.72 0.122 45)",
+          "oklch(0.84 0.122 45)",
+          "oklch(0.95 0.122 45)"
+        ]
+      },
+      "destructive": {
+        "role": "tertiary",
+        "displayName": "Destructive",
+        "canonical": "oklch(0.735 0.15 22)",
+        "tonalRamp": [
+          "oklch(0.15 0.15 22)",
+          "oklch(0.26 0.15 22)",
+          "oklch(0.38 0.15 22)",
+          "oklch(0.49 0.15 22)",
+          "oklch(0.61 0.15 22)",
+          "oklch(0.72 0.15 22)",
+          "oklch(0.84 0.15 22)",
+          "oklch(0.95 0.15 22)"
         ]
       }
     },
     "typographyMeta": {
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "Status verdicts."
+      "hero": {
+        "displayName": "Hero",
+        "purpose": "Ask home sentence."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Setup card headings."
+        "purpose": "Page titles."
+      },
+      "lede": {
+        "displayName": "Lede",
+        "purpose": "Sentence under a title."
+      },
+      "answer": {
+        "displayName": "Answer",
+        "purpose": "Answer prose."
+      },
+      "row": {
+        "displayName": "Row",
+        "purpose": "Questions, repositories, settings text."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Interface prose."
+        "purpose": "Controls."
       },
-      "label": {
-        "displayName": "Label",
-        "purpose": "Field labels and compact controls."
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Hints and labels."
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "Source excerpts and identifiers."
+        "purpose": "Paths, ids, commands, source lines."
       }
     },
     "shadows": [
       {
-        "name": "product-menu",
-        "value": "0 16px 40px -12px rgba(0, 0, 0, 0.7)",
-        "purpose": "Floating Product and Account menus."
+        "name": "lift",
+        "value": "0 1px 0 0 oklch(1 0 0 / 0.07) inset, 0 18px 40px -18px oklch(0.1 0.03 250 / 0.75)",
+        "purpose": "Floating things, instead of a border."
       },
       {
-        "name": "drawer",
-        "value": "12px 0 40px rgba(0, 0, 0, 0.5)",
-        "purpose": "Mobile navigation drawer."
+        "name": "warm-glow",
+        "value": "inset 0 1px 0 oklch(1 0 0 / 0.5), 0 8px 20px -10px oklch(0.878 0.106 84 / 0.55)",
+        "purpose": "Filled button."
       },
       {
-        "name": "toast",
-        "value": "0 8px 30px -12px rgba(0, 0, 0, 0.7)",
-        "purpose": "Queued-result toast."
-      },
-      {
-        "name": "focus",
-        "value": "0 0 0 3px var(--blue-soft)",
-        "purpose": "Focused fields."
+        "name": "glass",
+        "value": "0 1px 0 0 oklch(1 0 0 / 0.16) inset, 0 24px 60px -24px oklch(0.1 0.03 250 / 0.8)",
+        "purpose": "Question box only, with backdrop blur 28px."
       }
     ],
     "motion": [
       {
-        "name": "background",
-        "value": "background-color 150ms ease",
-        "purpose": "Control and status navigation hover."
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "State changes."
       },
       {
-        "name": "sheet-in",
-        "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)",
-        "purpose": "Evidence sheet entrance."
+        "name": "travel",
+        "value": "spring, 0.55s, bounce 0.1",
+        "purpose": "Question box and source cards on Ask."
       },
       {
-        "name": "pulse",
-        "value": "1.2s ease-in-out infinite",
-        "purpose": "Streaming state dot; reduced-motion disables animation."
+        "name": "horizon",
+        "value": "1000ms",
+        "purpose": "Horizon moves by translate and opacity."
+      },
+      {
+        "name": "catch-light",
+        "value": "1.4s ease-in-out infinite",
+        "purpose": "Mark's feather while loading."
+      },
+      {
+        "name": "reading",
+        "value": "1.6s ease-in-out infinite",
+        "purpose": "Repository being read."
       }
     ],
     "breakpoints": [
       {
-        "name": "mobile",
+        "name": "sidebar",
         "value": "768px"
       },
       {
-        "name": "status-rail",
-        "value": "1024px"
-      },
-      {
-        "name": "sidebar-auto",
+        "name": "sources-beside",
         "value": "1280px"
       }
     ]
   },
   "components": [
     {
-      "name": "Primary button",
+      "name": "Filled button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Task action with visible focus and restrained hover.",
-      "html": "<button class=\"ds-btn ds-pri\">Continue</button>",
-      "css": ".ds-btn {\n  height: 36px;\n  padding: 0 14px;\n  border-radius: 8px;\n  border: 1px solid var(--line2);\n  background: var(--s2);\n  color: var(--text);\n  font-weight: 500;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  white-space: nowrap;\n  transition: background-color 150ms ease;\n}\n.ds-btn:hover:not(:disabled) {\n  background: var(--s3);\n}\n.ds-btn.ds-pri {\n  background: var(--text);\n  color: var(--bg);\n  border-color: var(--text);\n}\n.ds-btn.ds-pri:hover:not(:disabled) {\n  background: #dedee3;\n  border-color: #dedee3;\n}\n.ds-btn {font-family:var(--font-geist-sans, Geist),sans-serif;font-size:14px;line-height:1.5;}\n.ds-btn:focus-visible {outline:2px solid var(--blue);outline-offset:3px;}\n.ds-btn:disabled {cursor:not-allowed;color:var(--faint);background:var(--s3);border-color:var(--line);} .ds-btn {cursor:pointer;}"
+      "description": "The next step; one per screen.",
+      "html": "<button class=\"ds-b ds-p\">Start reading</button>",
+      "css": ".ds-b{font-family:var(--font-mona),system-ui,sans-serif;font-size:0.875rem;height:40px;padding:0 16px;border-radius:10px;border:0;font-weight:500;cursor:pointer;transition:background-color 200ms cubic-bezier(0.16,1,0.3,1),transform 200ms;}.ds-b:active{transform:scale(0.98);}.ds-b:focus-visible{outline:2px solid var(--ring);outline-offset:2px;}.ds-p{background:var(--primary);color:var(--primary-foreground);box-shadow:inset 0 1px 0 oklch(1 0 0 / 0.5),0 8px 20px -10px oklch(0.878 0.106 84 / 0.55);}.ds-p:hover{background:var(--primary-hover);}"
     },
     {
-      "name": "Default button",
+      "name": "Outline button",
       "kind": "button",
-      "refersTo": "button-default",
-      "description": "Task action with visible focus and restrained hover.",
-      "html": "<button class=\"ds-btn \">Continue</button>",
-      "css": ".ds-btn {\n  height: 36px;\n  padding: 0 14px;\n  border-radius: 8px;\n  border: 1px solid var(--line2);\n  background: var(--s2);\n  color: var(--text);\n  font-weight: 500;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  white-space: nowrap;\n  transition: background-color 150ms ease;\n}\n.ds-btn:hover:not(:disabled) {\n  background: var(--s3);\n}\n.ds-btn {font-family:var(--font-geist-sans, Geist),sans-serif;font-size:14px;line-height:1.5;}\n.ds-btn:focus-visible {outline:2px solid var(--blue);outline-offset:3px;}\n.ds-btn:disabled {cursor:not-allowed;color:var(--faint);background:var(--s3);border-color:var(--line);} .ds-btn {cursor:pointer;}"
+      "refersTo": "button-outline",
+      "description": "Secondary action.",
+      "html": "<button class=\"ds-b ds-o\">Edit repositories</button>",
+      "css": ".ds-b{font-family:var(--font-mona),system-ui,sans-serif;font-size:0.875rem;height:40px;padding:0 16px;border-radius:10px;border:0;font-weight:500;cursor:pointer;transition:background-color 200ms cubic-bezier(0.16,1,0.3,1),transform 200ms;}.ds-b:active{transform:scale(0.98);}.ds-b:focus-visible{outline:2px solid var(--ring);outline-offset:2px;}.ds-o{background:transparent;color:var(--foreground);border:1px solid var(--input);}.ds-o:hover{background:var(--accent);}"
     },
     {
       "name": "Ghost button",
       "kind": "button",
       "refersTo": "button-ghost",
-      "description": "Task action with visible focus and restrained hover.",
-      "html": "<button class=\"ds-btn ds-ghost\">Continue</button>",
-      "css": ".ds-btn {\n  height: 36px;\n  padding: 0 14px;\n  border-radius: 8px;\n  border: 1px solid var(--line2);\n  background: var(--s2);\n  color: var(--text);\n  font-weight: 500;\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  white-space: nowrap;\n  transition: background-color 150ms ease;\n}\n.ds-btn:hover:not(:disabled) {\n  background: var(--s3);\n}\n.ds-btn.ds-ghost {\n  background: transparent;\n  border-color: transparent;\n  color: var(--muted);\n}\n.ds-btn.ds-ghost:hover:not(:disabled) {\n  background: var(--s2);\n  color: var(--text);\n}\n.ds-btn {font-family:var(--font-geist-sans, Geist),sans-serif;font-size:14px;line-height:1.5;}\n.ds-btn:focus-visible {outline:2px solid var(--blue);outline-offset:3px;}\n.ds-btn:disabled {cursor:not-allowed;color:var(--faint);background:var(--s3);border-color:var(--line);} .ds-btn {cursor:pointer;}"
+      "description": "Quiet action.",
+      "html": "<button class=\"ds-b ds-g\">Back</button>",
+      "css": ".ds-b{font-family:var(--font-mona),system-ui,sans-serif;font-size:0.875rem;height:40px;padding:0 16px;border-radius:10px;border:0;font-weight:500;cursor:pointer;transition:background-color 200ms cubic-bezier(0.16,1,0.3,1),transform 200ms;}.ds-b:active{transform:scale(0.98);}.ds-b:focus-visible{outline:2px solid var(--ring);outline-offset:2px;}.ds-g{background:transparent;color:var(--muted-foreground);}.ds-g:hover{background:var(--accent);color:var(--foreground);}"
     },
     {
-      "name": "Text field",
+      "name": "Field",
       "kind": "input",
       "refersTo": "input",
-      "description": "Labeled setup field with the observed focus ring.",
-      "html": "<div class=\"ds-field\"><label for=\"ds-product-name\">Product name</label><input id=\"ds-product-name\" class=\"ds-input\" placeholder=\"Payments Platform\" /></div>",
-      "css": ".ds-field {\n  display: flex;\n  flex-direction: column;\n  gap: 6px;\n  margin-bottom: 18px;\n}\n.ds-field label,\n.ds-field-label,\n.ds-connection-method legend {\n  font-size: 13px;\n  font-weight: 500;\n}\n.ds-input {\n  height: 38px;\n  border: 1px solid var(--line2);\n  background: var(--bg);\n  border-radius: 8px;\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 0 12px;\n  color: var(--text);\n  width: 100%;\n  min-width: 0;\n}\n.ds-input:focus {\n  outline: none;\n  border-color: var(--blue);\n  box-shadow: 0 0 0 3px var(--blue-soft);\n}\n.ds-field {font-family:var(--font-geist-sans, Geist),sans-serif;font-size:14px;line-height:1.5;}\n.ds-field:focus-visible {outline:2px solid var(--blue);outline-offset:3px;}\n.ds-input::placeholder {color:var(--faint)}"
+      "description": "Labelled text field.",
+      "html": "<label class=\"ds-f\">Product name<input class=\"ds-i\"></label>",
+      "css": ".ds-f{font-family:var(--font-mona),system-ui,sans-serif;font-size:0.875rem;display:grid;gap:8px;font-weight:500;color:var(--foreground);}.ds-i{height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--input);background:var(--field);color:var(--foreground);}.ds-i:focus-visible{outline:none;border-color:var(--ring);box-shadow:0 0 0 3px var(--ring);}"
     },
     {
-      "name": "Navigation item",
+      "name": "Current navigation row",
       "kind": "nav",
       "refersTo": "navigation-active",
-      "description": "Selected workspace destination.",
-      "html": "<a class=\"ds-nv ds-on\" href=\"#\" aria-current=\"page\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"m12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5\"/></svg><span>Status</span></a>",
-      "css": ".ds-nv {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  height: 34px;\n  padding: 0 10px;\n  border-radius: 7px;\n  color: var(--muted);\n  font-weight: 500;\n  position: relative;\n  border: 0;\n  background: transparent;\n  flex-shrink: 0;\n}\n.ds-nv.ds-on {\n  background: var(--s2);\n  color: var(--text);\n  box-shadow: inset 0 0 0 1px var(--line);\n}\n.ds-nv:hover {\n  background: var(--s2);\n  color: var(--text);\n}\n.ds-nv {font-family:var(--font-geist-sans, Geist),sans-serif;font-size:14px;line-height:1.5;}\n.ds-nv:focus-visible {outline:2px solid var(--blue);outline-offset:3px;}\n.ds-nv {text-decoration:none;}"
+      "description": "The page a person is on.",
+      "html": "<a class=\"ds-n\" href=\"#\" aria-current=\"page\">Index health</a>",
+      "css": ".ds-n{font-family:var(--font-mona),system-ui,sans-serif;font-size:0.875rem;display:flex;align-items:center;height:40px;padding:0 12px;border-radius:10px;background:var(--accent);color:var(--foreground);font-weight:500;text-decoration:none;}.ds-n:focus-visible{outline:2px solid var(--ring);outline-offset:2px;}"
     },
     {
-      "name": "State badge",
-      "kind": "chip",
-      "refersTo": "badge",
-      "description": "A labeled confirmation badge with state dot.",
-      "html": "<span class=\"ds-badge ds-green\"><span class=\"ds-pdot\"></span>Current</span>",
-      "css": ".ds-badge {\n  display: inline-flex;\n  align-items: center;\n  gap: 5px;\n  height: 22px;\n  padding: 0 8px;\n  border-radius: 999px;\n  border: 1px solid var(--line2);\n  font-size: 12px;\n  color: var(--muted);\n  white-space: nowrap;\n  flex-shrink: 0;\n}\n.ds-badge.ds-green {\n  color: var(--green);\n  border-color: rgba(74, 222, 128, 0.3);\n  background: rgba(74, 222, 128, 0.08);\n}\n.ds-pdot {\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: currentColor;\n  flex: none;\n}\n.ds-badge {font-family:var(--font-geist-sans, Geist),sans-serif;font-size:14px;line-height:1.5;}\n.ds-badge:focus-visible {outline:2px solid var(--blue);outline-offset:3px;}\n.ds-badge {font-size:12px;}"
-    },
-    {
-      "name": "Panel card",
+      "name": "Source card",
       "kind": "card",
-      "refersTo": "card",
-      "description": "Flat bordered container with heading and body.",
-      "html": "<section class=\"ds-card\"><header class=\"ds-card-h\"><h1>Name your Product</h1><p>A visible scope for its repositories.</p></header><div class=\"ds-card-b\">Product-scoped context</div></section>",
-      "css": ".ds-card {\n  background: var(--s1);\n  border: 1px solid var(--line);\n  border-radius: 12px;\n  overflow: hidden;\n}\n.ds-card-h {\n  padding: 24px 28px 0;\n}\n.ds-card-h h1 {\n  font-size: 20px;\n  font-weight: 600;\n  letter-spacing: -0.015em;\n}\n.ds-card-h p {\n  color: var(--muted);\n  margin-top: 4px;\n  max-width: 600px;\n}\n.ds-card-b {\n  padding: 20px 28px 24px;\n}\n.ds-card {font-family:var(--font-geist-sans, Geist),sans-serif;font-size:14px;line-height:1.5;}\n.ds-card:focus-visible {outline:2px solid var(--blue);outline-offset:3px;}\n.ds-card h1,.ds-card p {margin:0;} .ds-card {color:var(--text);}"
+      "refersTo": "source-card",
+      "description": "A source, closed.",
+      "html": "<button class=\"ds-s\"><b>refunds.controller.ts</b><span>payments-api, line 21</span></button>",
+      "css": ".ds-s{font-family:var(--font-mona),system-ui,sans-serif;font-size:0.875rem;display:grid;width:100%;text-align:left;padding:12px 16px;border-radius:16px;border:1px solid var(--border);background:var(--card);color:var(--foreground);cursor:pointer;}.ds-s span{color:var(--muted-foreground);font-size:0.8125rem;}.ds-s:focus-visible{outline:2px solid var(--ring);outline-offset:2px;}"
     },
     {
-      "name": "Citation marker",
+      "name": "Cite number",
       "kind": "chip",
-      "refersTo": "citation",
-      "description": "Numbered answer citation with the selected evidence state.",
-      "html": "<button class=\"ds-citation ds-on\" aria-label=\"View citation 1\">1</button>",
-      "css": ".ds-citation {\n  display: inline-grid;\n  place-items: center;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 4px;\n  border-radius: 4px;\n  background: var(--s2);\n  border: 1px solid var(--line2);\n  font:\n    500 11px var(--font-geist-mono),\n    monospace;\n  color: var(--muted);\n  vertical-align: 1px;\n  margin: 0 1px;\n  cursor: pointer;\n}\n.ds-citation.ds-on,\n.ds-etabs .ds-on {\n  background: #2563eb;\n  border-color: #2563eb;\n  color: white;\n}\n.ds-citation:hover {\n  border-color: var(--blue);\n  color: var(--text);\n}\n.ds-citation {font-family:var(--font-geist-sans, Geist),sans-serif;font-size:14px;line-height:1.5;}\n.ds-citation:focus-visible {outline:2px solid var(--blue);outline-offset:3px;}\n.ds-citation {font:500 11px var(--font-geist-mono, Geist Mono),monospace;}"
+      "refersTo": "cite-number",
+      "description": "Ties a sentence to its source.",
+      "html": "<button class=\"ds-c\" aria-label=\"Read source 1\">1</button>",
+      "css": ".ds-c{min-width:20px;height:20px;padding:0 4px;border-radius:8px;border:1px solid oklch(0.878 0.106 84 / 0.45);background:transparent;color:var(--primary);font:500 0.75rem var(--font-geist-mono),monospace;cursor:pointer;}.ds-c:active{background:var(--primary);color:var(--primary-foreground);}.ds-c:focus-visible{outline:2px solid var(--ring);outline-offset:2px;}"
+    },
+    {
+      "name": "Unseen block",
+      "kind": "custom",
+      "description": "What Falkon does not know.",
+      "html": "<section class=\"ds-u\"><h3>What Falkon couldn’t see</h3><p>The handler calls a package outside this Product.</p></section>",
+      "css": ".ds-u{font-family:var(--font-mona),system-ui,sans-serif;font-size:0.875rem;padding:20px;border:1px dashed var(--input);border-radius:16px;color:var(--foreground);}.ds-u p{color:var(--muted-foreground);}"
     }
   ],
   "narrative": {
-    "northStar": "Category-standard developer tool",
-    "overview": "Falkon uses the developer-tool category standard chosen and locked on 2026-10-11. Near-black surfaces, quiet borders, compact controls, and Geist typography keep source evidence and context state readable. The approved logo and the setup, status, and chat compositions remain the visual authority.\n\nWhite primary actions carry task progression. Blue identifies focus, selection, and work in progress. State color always accompanies a label; amber warnings and red failures do not compete with the main action. Code-native SVG marks and icons supply imagery. No raster asset ships.",
+    "northStar": "Blue hour",
+    "overview": "An ink-blue sky, and one warm light that means \"proof\" or \"your next step\". Everything else stays quiet, so a person who has never seen Falkon can find the next thing to do and check what an answer rests on.\n\nDark only: `color-scheme: dark`, and `dark:` classes always apply. Tokens live in `src/app/globals.css`; controls are shadcn/ui in `src/components/ui`. Where this file and the code differ, the code wins.",
     "keyCharacteristics": [
-      "Near-black tonal layering with hairline boundaries.",
-      "Compact Geist UI and Geist Mono source metadata.",
-      "White primary actions and semantic state color.",
-      "Evidence remains attached to the answer it supports."
+      "Ink-blue surfaces, dark only.",
+      "One warm colour for proof and next step.",
+      "Mona Sans, with Geist Mono for code and ids.",
+      "A border or a shadow, not both."
     ],
     "rules": [
       {
-        "name": "The State Color Rule",
-        "body": "Every state color has a readable label. Blue selection and white primary actions keep separate roles.",
+        "name": "One filled button",
+        "body": "At most one filled warm button per screen.",
         "section": "colors"
       },
       {
-        "name": "The Source Type Rule",
-        "body": "Paths, product identifiers, generation identifiers, revisions, citation numbers, and source excerpts use Geist Mono. Interface sentences use Geist.",
-        "section": "typography"
+        "name": "Border or shadow",
+        "body": "Never both; the question box is the one exception in the code.",
+        "section": "elevation"
       },
       {
-        "name": "The Flat Surface Rule",
-        "body": "Keep resting cards flat. Reserve shadows for overlays and use borders or selection rings for ordinary hierarchy.",
-        "section": "elevation"
+        "name": "Words with state",
+        "body": "A state colour always comes with words.",
+        "section": "colors"
       }
     ],
     "dos": [
-      "Do retain the approved Falkon mark and proper source-provider logos.",
-      "Do show state labels alongside color and keep revisions, paths, and excerpts in Geist Mono.",
-      "Do retain keyboard focus, disabled reasons, and reduced-motion behavior.",
-      "Do use the locked surface briefs for page composition."
+      "Do show at most one filled warm button per screen, on the next step. \"Try it\" on Ask's first visit and \"Ask again\" on the newest answer step back to `outline` while the question box holds text.",
+      "Do use warm light as evidence or next step. Don't add it for decoration.",
+      "Do keep focus rings opaque: `ring` or `destructive`, never `ring/50`. The base outline is 2px, offset 2px.",
+      "Do give a missing browser feature a way forward. Clipboard refused: select the text and say how to copy it (`useCopy`), or say copying is blocked. Storage blocked: the saved question is not kept and nothing breaks. No Web Locks: send without the lock."
     ],
     "donts": [
-      "Don't add decorative gradients, ornamental imagery, or invented brand accents.",
-      "Don't turn the status view into telemetry charts or metric tiles.",
-      "Don't style predicted hints as verified source evidence.",
-      "Don't present the synthetic local API or demo account as a real integration."
+      "Don't fade disabled field text or labels; use `muted-foreground` and a plain border.",
+      "Don't call an unconfirmed result failed. Only a 4xx proves nothing happened; otherwise say Falkon could not confirm it, and what to check.",
+      "Don't claim an agent is connected; Falkon cannot see that.",
+      "Don't show predicted or unresolved material as proof."
     ]
   }
 }

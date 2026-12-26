@@ -46,7 +46,7 @@ export const deleteMessages = {
     }),
   failed: (title: string) => {
     const short = title.length > 60 ? `${title.slice(0, 59).trimEnd()}…` : title;
-    showError(`Couldn’t delete "${short}". It is back in your list. Check your connection, then delete it again.`);
+    showError(`Falkon couldn’t confirm that "${short}" was deleted. It is back in your list. Check your connection, then delete it again.`);
   },
 };
 

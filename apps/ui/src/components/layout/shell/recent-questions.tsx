@@ -4,6 +4,8 @@ import type { ThreadSummary } from "@falkon/contracts";
 import { Button } from "@/components/ui/button";
 import { ErrorState } from "@/components/ui/primitives";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMinute } from "@/features/status/use-minute";
+import { dayGroup } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /** The sidebar's recent questions, grouped by day, with new and delete controls. */
@@ -28,6 +30,7 @@ export function RecentQuestions({
   onNavigate: () => void;
   onDelete: (thread: ThreadSummary) => void;
 }) {
+  const now = useMinute(); // moves the groups on at midnight
   // The row is about to go: keep the keyboard in the list.
   function remove(thread: ThreadSummary, button: HTMLElement) {
     const section = button.closest("section");
@@ -65,15 +68,8 @@ export function RecentQuestions({
             Questions you ask about {productName} are kept here.
           </p>
         ) : (
-          ["Today", "Yesterday", "Previous"].map((day, group) => {
-            const items = threads.filter((thread) => {
-              const elapsed = Date.now() - thread.updatedAt;
-              return group === 0
-                ? elapsed < 86400000
-                : group === 1
-                  ? elapsed >= 86400000 && elapsed < 172800000
-                  : elapsed >= 172800000;
-            });
+          ["Today", "Yesterday", "Previous"].map((day) => {
+            const items = threads.filter((thread) => dayGroup(thread.updatedAt, now) === day);
             return (
               items.length > 0 && (
                 <div key={day} className="mb-2">

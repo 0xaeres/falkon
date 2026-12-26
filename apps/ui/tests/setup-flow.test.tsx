@@ -154,6 +154,17 @@ test("after create, Ask of the new Product opens; two quick submits start one Pr
   assert.equal(setup.get().busy, true);
 });
 
+test("a lost answer to Start reading is not called a failure; a refusal is", async () => {
+  const said = async (error: Error) => {
+    const { setup } = start({ create: error });
+    await toReview(setup);
+    await send(setup);
+    return setup.get().failure?.message ?? "";
+  };
+  for (const lost of [new TypeError("Failed to fetch"), new ApiError("Falkon is unavailable. Try again.", 502)]) assert.match(await said(lost), /couldn’t confirm that it started reading/);
+  assert.match(await said(new ApiError("No.", 403)), /couldn’t start reading/);
+});
+
 test("two quick submits check the token once", async () => {
   const { setup, sent } = start();
   setup.change({ token: "t" });

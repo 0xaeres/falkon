@@ -57,6 +57,7 @@ import {
   stopOnServer,
   subscribeWide,
   withAsked,
+  mergeReload,
 } from "./lib/answer";
 import { firstQuestion } from "./lib/first-question";
 import { createThreadMaker } from "./lib/new-thread";
@@ -182,7 +183,7 @@ function ChatSession({
   onMade?: (threadId?: string) => void;
   onFresh?: () => void;
 }) {
-  const { product, threads } = useWorkspace();
+  const { product, threads, tester } = useWorkspace();
   const { mutate } = useSWRConfig();
   const router = useRouter();
   // A first question this page could not send is offered again in the box.
@@ -336,8 +337,13 @@ function ChatSession({
         void reloaded.then((stored) => {
           if (!stored) return;
           const all = answersToMessages(stored.answers) as UIMessage[];
-          chat.setMessages(all);
-          announce(all);
+          let sentSince = false;
+          chat.setMessages((live) => {
+            sentSince = live.length > messages.length;
+            return mergeReload(live, all, messages.length);
+          });
+          // A newer question has its own announcement.
+          if (!sentSince) announce(all);
         });
       setLanded(target.current);
     };
@@ -576,6 +582,7 @@ function ChatSession({
           product={product}
           status={status}
           chosen={chosen}
+          tester={tester}
           onChoose={(text) => firstQuestion.choose(product.id, text)}
         />
       ) : home ? (
@@ -625,6 +632,7 @@ function ChatSession({
                         <AnswerBody
                           answer={answer}
                           newest={last}
+                          typing={last && !!question.trim()}
                           newIndex={
                             index > 0 &&
                             answers[index - 1].generation !== answer.generation

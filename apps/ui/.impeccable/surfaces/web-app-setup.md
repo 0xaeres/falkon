@@ -8,30 +8,30 @@ related_targets:
 
 # Product setup
 
-Implemented in `src/features/setup/setup-wizard.tsx` and `src/features/setup/repository-picker.tsx`, routed by `src/app/setup/page.tsx` at `/setup` in this Next.js app.
+Served at `/setup`; `/setup?edit=<productId>` uses the last two steps. System rules are in `DESIGN.md`.
 
 ## Scope and mode
 
-Operate. A product owner registers a Product and queues its first ingestion in four steps: connect code host, name the Product, choose repositories, review and start indexing. Setup ends when indexing is queued; the owner lands on the status dashboard.
+Operate. Four steps: Connect, Name, Repositories, Review. Finishing opens Ask, which shows "Reading your code" until the first index exists.
 
 ## Approved composition
 
-The user approved the mockups on 2026-10-11 and asked to lock them in: `.impeccable/mocks/setup/index.html`. Every frame there is the composition the build matches, including states: token rejected, no matching repositories, queue failed, queued toast, and mobile step 3.
+Blue hour, approved 2026-12-25. A 38rem column: logo, step count, a question as heading, one sentence, fields, one warm button with the reason it is off beside it. The horizon sits at the foot. On phones the buttons stick to the foot on Repositories and Review.
 
 ## Direction contract
 
-THESIS: The developer-tool onboarding wizard played straight at Vercel, Linear, and Sourcegraph craft; it refuses quirk, costume, and any state that implies more than Falkon can do.
+THESIS: One idea per screen; errors sit beside the field with the next step; nothing is claimed before the engine confirms it.
 
-OWN-WORLD: Near-black ground `#0A0A0A`, surfaces `#111113`/`#18181B`, hairline borders `#27272A`/`#3F3F46`, text `#FAFAFA`/`#A1A1AA`/`#8B8B93`. White primary button, blue `#3B82F6` for focus and selection only, amber for text-only evidence, red for errors, green for confirmed. Geist for UI, Geist Mono for revisions and productId. Real brand logos on white tiles. Falkon mark from `brand/`.
+OWN-WORLD: Blue hour, with code host logos on white tiles.
 
-STORY: The owner connects a host, names the Product and sees its permanent productId, picks repositories and branches knowing which get text evidence only, and starts indexing knowing the build continues on the status page.
+STORY: Connect a host, name the Product and see its permanent id, pick repositories and branches, review, start reading.
 
-FIRST VIEWPORT: 56px top bar with mark and breadcrumb. Centered 760px column (880px for repositories): horizontal four-step stepper, then one card with title, one-line explanation, body, and a footer holding a hint on the left and Back plus a single white primary action on the right.
+FIRST VIEWPORT: "Where does your code live?", two host choices, the token field, the connect button.
 
-FORM: Category standard (canon), chosen by the user over the roll's assigned direction; seed key fc4ccf57.
+FORM: Linear wizard with choices kept when going back.
 
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH: the finish review listed open items (see the delivery spec); this brief does not record them as closed
 
-## Open decisions
+## States
 
-UI authentication, hosting, the Product-creation and repository-listing API contracts, and server-side credential storage.
+Token empty, too long, refused; host unreachable or address not https; token cleared after an address change; name taken; no repositories visible; over 100 repositories; repository no longer visible; list failed; save refused or failed. The token is never in the address, browser storage or a message.

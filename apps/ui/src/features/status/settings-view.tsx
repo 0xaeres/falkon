@@ -23,6 +23,7 @@ import { Switch } from "@/components/ui/switch";
 import { Notice } from "@/components/ui/primitives";
 import { api, ApiError, keys } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
+import { firstQuestion } from "@/features/chat/lib/first-question";
 import { agentToolsNote } from "./agent-tools";
 import { knowledgeLine } from "./knowledge";
 
@@ -75,6 +76,8 @@ export async function removeProduct(
   } catch (error) {
     return unanswered(error, "The Product was not deleted.", "Falkon could not confirm that the Product was deleted.");
   }
+  // A new Product with the same id must not send the question chosen for this one.
+  firstQuestion.remove(id);
   // Leave first: a refetch of the now-404 Product must not flash an error on this page.
   push("/setup");
   await mutate(

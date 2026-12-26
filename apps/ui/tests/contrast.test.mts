@@ -64,7 +64,7 @@ test("state text reads at 4.5:1 on its own soft background", () => {
   check(["background", "card", "popover"].flatMap((s) => [
     ...["destructive", "warning", "success", "info"].map((t) => [`${t} badge on ${s}`, token(t), over(token(t), surface(s), 0.1)] as [string, Rgba, Rgba]),
     ...["destructive", "warning"].map((t) => [`${t} notice text on ${s}`, over(token("foreground"), over(token(t), surface(s), 0.07), 0.8), over(token(t), surface(s), 0.07)] as [string, Rgba, Rgba]),
-    [`search hit on ${s}`, token("foreground"), over(token("warning"), surface(s), 0.22)],
+    [`search hit on ${s}`, token("foreground"), over(token("primary"), surface(s), 0.28)],
   ]), 4.5);
 });
 
@@ -94,9 +94,9 @@ test("no ring or focus outline is translucent or another colour", () => {
   assert.match(css, /:focus-visible \{\s*outline: 2px solid var\(--ring\);/);
 });
 
-test("disabled fields and their labels keep full-strength text", () => {
-  const fields = ["input", "select", "input-group", "command", "label"];
-  const fades = /(?:(?<=[\s"])disabled|peer-disabled|group-data-\[disabled=true\][\w/-]*):opacity-\d+/g;
+test("disabled fields, their labels and buttons keep full-strength text", () => {
+  const fields = ["input", "select", "input-group", "command", "label", "button", "tabs", "toggle", "dropdown-menu"];
+  const fades = /(?:(?<=[\s"])disabled|peer-disabled|(?:group-)?data-\[disabled(?:=true)?\][\w/-]*):opacity-(?!100\b)\d+/g;
   assert.deepEqual(fields.flatMap((f) => (read(`components/ui/${f}.tsx`).match(fades) ?? []).map((m) => `${f}: ${m}`)), []);
 });
 

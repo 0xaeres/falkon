@@ -135,7 +135,8 @@ function Wizard({ edit }: { edit?: Product }) {
   return (
     <div className="relative isolate flex h-dvh flex-col overflow-hidden [container-type:size]">
       <Horizon at="foot" />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* The held buttons cover the foot: scrolling to a focused control stops above them. */}
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", step >= 2 && "max-sm:scroll-pb-32")}>
         <div className="mx-auto grid max-w-[38rem] px-4 pb-16 md:px-6">
           <header className="flex h-16 items-center justify-between gap-4">
             {products?.length ? (
