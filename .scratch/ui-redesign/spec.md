@@ -139,9 +139,10 @@ Defaults, which stand if the plan is approved without changes:
 - **Scope:** fixes anywhere in `apps/ui`, the three documents.
 - **Blocked by:** 3, 4, 5, 6, 7. **Tier:** standard. **ui:** yes. **Agent:** claude, reviewed by Astra.
 
-- **Status (2026-12-25): built, not merged.** Commit a088102 on `loop/ui-redesign-s8`. Measured on the production build with the processor slowed 4 times, three runs each: 95% of frames within 16.8 ms in all nine runs, longest gap 83 ms. Ask page JavaScript 545,385 bytes against 488,455 at the base: 56,930 more, limit 61,440. Typecheck and all tests run by the coordinator pass (UI 383, API 438, backend 128, shared and originality 379; 38 skipped).
-- **Open from the finish review:** (1) deleting a Product keeps its saved first question, which can be sent if the same id is created again; (2) a follow-up sent while a resumed answer reloads can be lost; (3) on Ask, testers are pointed to controls they do not have when reading failed; (4) setup's held phone buttons can cover a focused repository row; (5) "Ask again" and Send can both be warm; (6) recent-question ages go stale and miss midnight. Notes: Ask and Index health can briefly disagree on a repository's state; one outlined disabled button still fades by opacity.
-- **Still to do:** those fixes, the three design documents, the merge. Not explained: the one-time `Date.now()` development message.
+- **Result (2026-12-26): kept.** One fix round for the finish review's six findings, all fixed; the design record was then checked against the code, which led to four more small fixes (a lost answer to a delete or a save is no longer called a failure, a failed first build no longer shows repositories as being read, disabled text no longer fades anywhere, one leftover grey).
+- **Measured on the merged branch,** production build, processor slowed 4 times, five runs per flow: 95% of frames within 16.8 ms, at least 98.6% within 20 ms, longest gap 83 ms. Two earlier sets of runs had gaps up to 517 ms while the antivirus was scanning the new build (load 14); the set above was taken at load 4. Ask page JavaScript 545,788 bytes against 488,455 at the base: 57,333 more, limit 61,440.
+- **Tests on the merged branch:** UI 391, API 438, backend 128, contracts 28, shared with originality and scripts 396; 38 skipped. `telemetryLogger.test.ts` has a 5 second limit it exceeds when every package is tested at once; it passes alone and nothing here touches it.
+- **Known and open:** a follow-up that finishes before a slow first reload can leave the resumed question's heading blank until the page is reloaded; the one-time `Date.now()` development message was never seen again and is unexplained. Not checked: a real engine or code host, a real phone, the instructions inside the three real clients.
 
 ## Order
 
@@ -179,6 +180,6 @@ Correction: the app reports an agent's whole context each time, so a builder tha
 
 Slice 6: about 333,000 Claude subagent tokens (one builder context, one verifier); Astra's review 807,000 input (719,000 cached) and 2,300 output.
 
-Slice 8 so far: about 328,000 Claude subagent tokens; Astra's finish review 1,816,000 input (1,686,000 cached) and 3,200 output.
+Slice 8: about 735,000 Claude subagent tokens (two builder contexts, one documenter); Astra's finish review 1,816,000 input (1,686,000 cached) and 3,200 output.
 
-Total, counted once per agent context: about 3.06 million of the 3 million limit. The loop stopped here on 2026-12-25 to ask.
+Total, counted once per agent context: about 3.47 million of the 3.5 million limit.
