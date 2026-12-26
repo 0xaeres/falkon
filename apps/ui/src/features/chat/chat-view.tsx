@@ -18,6 +18,7 @@ import {
   ConversationScrollButton,
 } from "@/components/ai-elements/conversation";
 import { useWorkspace } from "@/components/layout/workspace-shell";
+import { UNANSWERED } from "@/components/layout/nav";
 import { draft } from "@/components/layout/draft";
 import { Horizon } from "@/components/layout/horizon";
 import { showError } from "@/components/layout/shell/messages";
@@ -55,6 +56,8 @@ import {
   stableAnswers,
   stopOnServer,
   subscribeWide,
+  withAsked,
+  mergeReload,
 } from "./lib/answer";
 import { firstQuestion } from "./lib/first-question";
 import { createThreadMaker } from "./lib/new-thread";
@@ -180,7 +183,7 @@ function ChatSession({
   onMade?: (threadId?: string) => void;
   onFresh?: () => void;
 }) {
-  const { product, threads } = useWorkspace();
+  const { product, threads, tester } = useWorkspace();
   const { mutate } = useSWRConfig();
   const router = useRouter();
   // A first question this page could not send is offered again in the box.
@@ -231,7 +234,8 @@ function ChatSession({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
-  const transport = useMemo(() => chatTransport(product.id), [product.id]);
+  const resumed = useRef<() => void>(undefined);
+  const transport = useMemo(() => chatTransport(product.id, () => resumed.current?.()), [product.id]);
   const onError = useRef<(error: Error) => void>(undefined);
   const chat = useChat({
     id: threadId ?? "new-thread",
@@ -284,6 +288,13 @@ function ChatSession({
       }),
   });
   useEffect(() => {
+    // Opened while an answer is being written: it gets its own turn, with progress, and the view goes to it.
+    resumed.current = () => {
+      if (sent.current) return;
+      chat.setMessages(withAsked);
+      setSelection(null);
+      setAsking((n) => n + 1);
+    };
     onError.current = (error) => {
       // A refused send (model unavailable) stored nothing: the text goes back to the composer.
       const active = watch.active();
@@ -326,8 +337,13 @@ function ChatSession({
         void reloaded.then((stored) => {
           if (!stored) return;
           const all = answersToMessages(stored.answers) as UIMessage[];
-          chat.setMessages(all);
-          announce(all);
+          let sentSince = false;
+          chat.setMessages((live) => {
+            sentSince = live.length > messages.length;
+            return mergeReload(live, all, messages.length);
+          });
+          // A newer question has its own announcement.
+          if (!sentSince) announce(all);
         });
       setLanded(target.current);
     };
@@ -566,13 +582,14 @@ function ChatSession({
           product={product}
           status={status}
           chosen={chosen}
+          tester={tester}
           onChoose={(text) => firstQuestion.choose(product.id, text)}
         />
       ) : home ? (
         <Home
           productId={product.id}
           starters={suggested}
-          recent={(threads ?? []).filter((thread) => thread.title !== UNNAMED)}
+          recent={(threads ?? []).filter((thread) => thread.title !== UNANSWERED)}
           typing={!!question.trim()}
           onScroll={(top) => {
             // The horizon belongs to the box: it scrolls along with it.
@@ -615,6 +632,7 @@ function ChatSession({
                         <AnswerBody
                           answer={answer}
                           newest={last}
+                          typing={last && !!question.trim()}
                           newIndex={
                             index > 0 &&
                             answers[index - 1].generation !== answer.generation
@@ -713,6 +731,3 @@ function ChatSession({
     </AskFrame>
   );
 }
-
-/** What the engine calls a thread until its first answer ends: nothing worth going back to. */
-const UNNAMED = "New thread";

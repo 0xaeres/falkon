@@ -29,3 +29,7 @@ export function healthLine(product: Product, status: Status | undefined, now: nu
   const { tone, short } = health(product, status, now);
   return { tone, text: short };
 }
+
+/** What a thread with no answer yet is listed as. The engine calls it "New thread", which tells a person nothing. */
+export const UNANSWERED = "Unanswered question";
+export const named = <T extends { title: string }>(thread: T): T => (thread.title === "New thread" ? { ...thread, title: UNANSWERED } : thread);

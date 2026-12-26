@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ErrorState, LoadingMark } from "@/components/ui/primitives";
 import { ApiError, api, keys } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
 import { RepositoryPickerSkeleton } from "./components/repository-picker-skeleton";
 import { ConnectStep } from "./components/connect-step";
 import { FieldError } from "./components/field-error";
@@ -134,7 +135,8 @@ function Wizard({ edit }: { edit?: Product }) {
   return (
     <div className="relative isolate flex h-dvh flex-col overflow-hidden [container-type:size]">
       <Horizon at="foot" />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      {/* The held buttons cover the foot: scrolling to a focused control stops above them. */}
+      <div className={cn("min-h-0 flex-1 overflow-y-auto", step >= 2 && "max-sm:scroll-pb-32")}>
         <div className="mx-auto grid max-w-[38rem] px-4 pb-16 md:px-6">
           <header className="flex h-16 items-center justify-between gap-4">
             {products?.length ? (
@@ -225,7 +227,7 @@ function Wizard({ edit }: { edit?: Product }) {
                   </>
                 )}
               </div>
-              <Actions hint={noRepositories ? "" : missing}>
+              <Actions hint={noRepositories ? "" : missing} held={step >= 2}>
                 {noRepositories && !edit ? (
                   <Button type="button" size="lg" onClick={() => { setup.go(0); setup.change({ replacing: true }); }}>
                     Use another token
@@ -256,9 +258,10 @@ function Wizard({ edit }: { edit?: Product }) {
   );
 }
 
-function Actions({ hint, children }: { hint: string; children: ReactNode }) {
+/** `held`: on a phone the buttons stay at the foot of the screen, however long the summary above them is. */
+function Actions({ hint, held, children }: { hint: string; held: boolean; children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+    <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-3", held && "max-sm:sticky max-sm:bottom-0 max-sm:-mx-4 max-sm:bg-background max-sm:px-4 max-sm:py-3")}>
       {children}
       {hint && <span className="text-[0.8125rem] text-muted-foreground">{hint}</span>}
     </div>

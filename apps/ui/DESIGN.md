@@ -1,232 +1,181 @@
 ---
 name: Falkon
-description: Product-scoped code context backed by source evidence.
+description: "Blue hour: answers about your code, with the lines that prove them."
 colors:
-  bg: "#0a0a0a"
-  s1: "#111113"
-  s2: "#18181b"
-  s3: "#202024"
-  line: "#27272a"
-  line2: "#3f3f46"
-  text: "#fafafa"
-  muted: "#a1a1aa"
-  faint: "#8b8b93"
-  blue: "#3b82f6"
-  blue-soft: "rgba(59, 130, 246, 0.14)"
-  amber: "#f5a524"
-  amber-soft: "rgba(245, 165, 36, 0.12)"
-  red: "#f87171"
-  red-soft: "rgba(248, 113, 113, 0.1)"
-  green: "#4ade80"
-  sidebar: "#0d0d0f"
-  blue-active: "#2563eb"
-  primary-hover: "#dedee3"
+  background: "oklch(0.228 0.04 248)"
+  card: "oklch(0.262 0.042 248)"
+  popover: "oklch(0.29 0.044 248)"
+  secondary: "oklch(0.31 0.044 248)"
+  muted: "oklch(0.286 0.042 248)"
+  accent: "oklch(0.335 0.046 248)"
+  sidebar: "oklch(0.205 0.038 249)"
+  sidebar-accent: "oklch(0.86 0.05 235 / 0.09)"
+  field: "oklch(0.17 0.034 250 / 0.6)"
+  code: "oklch(0.178 0.034 250)"
+  scrim: "oklch(0.14 0.035 250 / 0.66)"
+  foreground: "oklch(0.968 0.008 85)"
+  muted-foreground: "oklch(0.79 0.026 235)"
+  faint: "oklch(0.72 0.032 240)"
+  primary: "oklch(0.878 0.106 84)"
+  primary-hover: "oklch(0.915 0.092 86)"
+  primary-foreground: "oklch(0.235 0.045 250)"
+  border: "oklch(0.86 0.05 235 / 0.13)"
+  input: "oklch(0.86 0.05 235 / 0.48)"
+  ring: "oklch(0.82 0.09 215)"
+  info: "oklch(0.8 0.092 215)"
+  success: "oklch(0.83 0.115 168)"
+  warning: "oklch(0.785 0.122 45)"
+  destructive: "oklch(0.735 0.15 22)"
 typography:
-  headline:
-    fontFamily: "Geist, sans-serif"
-    fontSize: "24px"
-    fontWeight: 600
-    lineHeight: "1.5"
-    letterSpacing: "-0.02em"
-  title:
-    fontFamily: "Geist, sans-serif"
-    fontSize: "20px"
-    fontWeight: 600
-    letterSpacing: "-0.015em"
-  body:
-    fontFamily: "Geist, sans-serif"
-    fontSize: "14px"
-    fontWeight: 400
-    lineHeight: "1.5"
-  label:
-    fontFamily: "Geist, sans-serif"
-    fontSize: "13px"
-    fontWeight: 500
-  mono:
-    fontFamily: "Geist Mono, monospace"
-    fontSize: "12.5px"
-    fontWeight: 400
-    lineHeight: "1.7"
+  hero: { fontFamily: "Mona Sans", fontSize: "2.5rem", fontWeight: 560, lineHeight: 1.12, letterSpacing: "-0.022em" }
+  title: { fontFamily: "Mona Sans", fontSize: "2rem", fontWeight: 560, lineHeight: 1.25, letterSpacing: "-0.022em" }
+  lede: { fontFamily: "Mona Sans", fontSize: "1rem", lineHeight: "1.75rem" }
+  answer: { fontFamily: "Mona Sans", fontSize: "1.0625rem", lineHeight: 1.75 }
+  row: { fontFamily: "Mona Sans", fontSize: "0.9375rem", lineHeight: "1.5rem" }
+  body: { fontFamily: "Mona Sans", fontSize: "0.875rem" }
+  meta: { fontFamily: "Mona Sans", fontSize: "0.8125rem" }
+  mono: { fontFamily: "Geist Mono", fontSize: "0.8125rem", lineHeight: "1.5rem" }
 rounded:
-  code: "4px"
-  compact: "6px"
-  navigation: "7px"
-  control: "8px"
-  switcher: "9px"
-  panel: "12px"
-  composer: "14px"
-  sheet: "16px"
-  pill: "999px"
+  sm: "6px"
+  md: "8px"
+  lg: "10px"
+  xl: "16px"
+  2xl: "22px"
+  full: "9999px"
 spacing:
-  step-4: "4px"
-  step-6: "6px"
-  step-8: "8px"
-  step-10: "10px"
-  step-12: "12px"
-  step-14: "14px"
-  step-16: "16px"
-  step-18: "18px"
-  step-20: "20px"
-  step-22: "22px"
-  step-24: "24px"
-  step-28: "28px"
-  step-32: "32px"
+  xs: "4px"
+  sm: "8px"
+  md: "12px"
+  lg: "16px"
+  xl: "24px"
+  2xl: "32px"
+  3xl: "48px"
+  page-top: "64px"
 components:
-  button-primary:
-    backgroundColor: "{colors.text}"
-    textColor: "{colors.bg}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "36px"
-  button-primary-hover:
-    backgroundColor: "{colors.primary-hover}"
-    textColor: "{colors.bg}"
-  button-default:
-    backgroundColor: "{colors.s2}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "36px"
-  button-ghost:
-    backgroundColor: "transparent"
-    textColor: "{colors.muted}"
-    rounded: "{rounded.control}"
-    padding: "0 14px"
-    height: "36px"
-  input:
-    backgroundColor: "{colors.bg}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.control}"
-    padding: "0 12px"
-    height: "38px"
-  navigation-active:
-    backgroundColor: "{colors.s2}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.navigation}"
-    padding: "0 10px"
-    height: "34px"
-  badge:
-    textColor: "{colors.muted}"
-    rounded: "{rounded.pill}"
-    padding: "0 8px"
-    height: "22px"
-  card:
-    backgroundColor: "{colors.s1}"
-    textColor: "{colors.text}"
-    rounded: "{rounded.panel}"
-  citation:
-    backgroundColor: "{colors.s2}"
-    textColor: "{colors.muted}"
-    rounded: "{rounded.code}"
-    padding: "0 4px"
-    height: "18px"
+  button-primary: { backgroundColor: "{colors.primary}", textColor: "{colors.primary-foreground}", rounded: "{rounded.lg}", height: "40px", padding: "0 16px" }
+  button-primary-hover: { backgroundColor: "{colors.primary-hover}" }
+  button-outline: { textColor: "{colors.foreground}", rounded: "{rounded.lg}", height: "40px", padding: "0 16px" }
+  button-ghost: { textColor: "{colors.muted-foreground}", rounded: "{rounded.lg}", height: "40px", padding: "0 16px" }
+  input: { backgroundColor: "{colors.field}", textColor: "{colors.foreground}", rounded: "{rounded.lg}", height: "44px", padding: "0 14px" }
+  navigation-active: { backgroundColor: "{colors.accent}", textColor: "{colors.foreground}", rounded: "{rounded.lg}", height: "40px" }
+  source-card: { backgroundColor: "{colors.card}", rounded: "{rounded.xl}" }
+  cite-number: { textColor: "{colors.primary}", rounded: "{rounded.md}", size: "20px" }
 ---
 
 # Design System: Falkon
 
 ## Overview
 
-**Creative North Star: "Category-standard developer tool"**
+**Creative North Star: "Blue hour"**
 
-Falkon uses the developer-tool category standard chosen and locked on 2026-10-11. Near-black surfaces, quiet borders, compact controls, and Geist typography keep source evidence and context state readable. The approved logo and the setup, status, and chat compositions remain the visual authority.
+An ink-blue sky, and one warm light that means "proof" or "your next step". Everything else stays quiet, so a person who has never seen Falkon can find the next thing to do and check what an answer rests on.
 
-White primary actions carry task progression. Blue identifies focus, selection, and work in progress. State color always accompanies a label; amber warnings and red failures do not compete with the main action. Code-native SVG marks and icons supply imagery. No raster asset ships.
-
-**Key Characteristics:**
-
-- Near-black tonal layering with hairline boundaries.
-- Compact Geist UI and Geist Mono source metadata.
-- White primary actions and semantic state color.
-- Evidence remains attached to the answer it supports.
+Dark only: `color-scheme: dark`, and `dark:` classes always apply. Tokens live in `src/app/globals.css`; controls are shadcn/ui in `src/components/ui`. Where this file and the code differ, the code wins.
 
 ## Colors
 
-The frontmatter owns the observed color values. Names mirror the CSS custom properties in `src/app/globals.css`.
+The frontmatter names are the CSS variables. Use them through Tailwind (`bg-card`, `text-faint`), not literals.
 
-### Primary
+### Surfaces
+- `background`: the page. `sidebar`, `sidebar-accent`: the navigation plane and its hover.
+- `card`: source cards, table heads, code blocks in answers. `popover`: menus, dialogs, pop-up messages.
+- `secondary`: step numbers, progress tracks, inline code. `accent`: hover and the current item. `muted`: tab lists.
+- `field`: inside inputs. `code`: source excerpts, commands, search results. `scrim`: behind dialogs and sheets.
 
-The text token supplies the white primary action. The background token supplies its dark label. Primary-hover preserves the subtle grey rollover.
+### Text and lines
+- `foreground` for what is read first, `muted-foreground` for explanation, `faint` for dates, group labels and line numbers.
+- `border` divides. `input` outlines anything a person can fill in or press, at 3:1.
 
-### Secondary
+### Warm
+`primary` is the one warm colour (`primary-hover` over it, `primary-foreground` on it). It marks the next step (the filled button) and proof (citation numbers, lit sentences, lit source lines, search hits). The code also uses it for progress bars, checked controls, the text caret and selection, the writing cursor, the question box's focus border, the mark's tail feather and the horizon.
 
-Blue marks focus, selection, and active work. Blue-active supplies the darker fill behind white citation and evidence-tab labels. Blue-soft supplies selection halos and subdued highlights.
+### State
+- `success`: read, done, up to date. `info`: work in progress, "couldn't see", an in-popover link.
+- `warning`: partly behind, gone, skipped by limits, reconnecting. `destructive`: failed, refused, delete.
+- `ring`: keyboard focus, nothing else.
 
-### Tertiary
+A state colour always comes with words.
 
-Amber marks partial results, unresolved targets, and freshness concerns; red marks errors; green marks confirmation. Their soft fills keep notices quieter than task actions. Provider logos and syntax highlighting retain their existing domain colors rather than becoming UI accents.
-
-### Neutral
-
-Background anchors the page. Sidebar is a separate near-black navigation plane. S1 holds cards and evidence; s2 holds controls and selected navigation; s3 holds hover and disabled treatments. Line and line2 separate containers and controls. Text, muted, and faint establish the reading hierarchy.
-
-**The State Color Rule.** Every state color has a readable label. Blue selection and white primary actions keep separate roles.
+### Code
+Keywords `#c4b5fd`, strings `#86efac`, comments `faint`. Answer code blocks add a few highlight.js colours in `globals.css`.
 
 ## Typography
 
-Geist is the UI and prose family, with a sans-serif fallback. Geist Mono is the source and identifier family, with a monospace fallback. Both load locally through `next/font/local` in `src/app/layout.tsx`.
+**Sans:** Mona Sans, self-hosted (`public/fonts/MonaSans-latin.woff2`, weight 200 to 900, width 75% to 125%). **Mono:** Geist Mono.
 
-The frontmatter records the shared headline, title, body, label, and mono roles. Page headings use headline; setup card headings use title. Evidence pane headings and section labels use smaller semibold UI text. Answer prose increases line height and stays within 66 characters per line. Source excerpts use tabular numerals, persistent whitespace, line numbers, and restrained syntax color.
-
-**The Source Type Rule.** Paths, product identifiers, revisions, citation numbers, and source excerpts use Geist Mono. Generation identifiers are internal and never shown; the UI names the index by its age. Interface sentences use Geist.
+- **Display voice:** the `display` utility (width 112%, weight 560, tracking -0.022em, balanced). Page titles, hero sentences, the wordmark.
+- **Page title:** `text-2xl leading-tight md:text-[2rem]`. **Hero:** 1.75rem, then 2.5rem on Ask home; 1.75rem, then 2.25rem on setup and "Reading your code".
+- **Lede:** `text-base leading-7 text-muted-foreground`, about 60ch.
+- **Answer:** `.answer-prose`, 1.0625rem at 1.75, paragraphs and list items capped at 68ch.
+- **Row** (0.9375rem) for questions, repositories and settings text. **Body** (0.875rem) for controls. **Meta** (0.8125rem) for hints and labels. 0.75rem only for the smallest facts.
+- **Mono:** paths, ids, commands, source lines, search queries, tool names. Tables and line numbers use tabular numerals.
 
 ## Layout
 
-A 48px top bar spans the workspace: the Falkon mark, the Product switcher, and the current page as a breadcrumb, with the verdict pill and a Connect action on the right. Below it, desktop navigation is a rail with three modes chosen from its bottom "Sidebar control" menu and remembered per browser: Expanded (256px, in the layout), Collapsed (56px icons with titles), and Expand on hover (the default: 56px, widening to 256px over the page after a 100ms intent delay or on keyboard focus, never pushing content). The rail holds Status, Chat, Search and Connect, then the chat history (visible while open), then Settings at the bottom. Below 768px, navigation becomes a 300px sheet opened from the top bar. The setup header is 48px high.
+**Page column.** `mx-auto max-w-[45rem] px-4 md:px-6`, starting at `pt-8 md:pt-16`, ending at `pb-24`. A title, a lede, then sections 24 to 48px apart. Index health, Search, Connect and Settings follow this; give a new page the same frame and a skeleton in the same shape. Index health's visible headline is an `h2`; its `h1` is screen-reader only.
 
-Every workspace page sits on one 12-column grid, capped at 1200px, with 24px gutters and 32px side padding (16px below 768px). Status leads with the verdict line and Sync now across all 12 columns, then six fact tiles (last indexed, repositories, code host, sync, build, knowledge base) in 8 columns beside a 4-column card of next actions, then gaps when present and the repositories table across 12. Connect puts the client tabs with numbered steps in 8 columns beside 4 columns of endpoint and tool cards. Setup uses the same grid at 1120px: a 3-column step rail beside a 9-column card; below 1024px the rail becomes a step count with a progress track. Chat has a flexible conversation beside a resizable evidence pane (34% by default, at least 340px, at most 65%) from 1280px; narrower, evidence opens in a sheet. Mermaid diagrams draw on a dark dotted canvas with pan, zoom, fit, full screen, copy and SVG download. Archify diagrams (rendered by the engine and sent as a `data-diagram` part) draw on the answer canvas as archify's SVG alone in a sandboxed frame sized to the drawing (Falkon palette, no card or grid, looped trace animation, hover or focus on a node lights it with its links and neighbours), under a caption row (title; source, copy, download HTML, full screen). Code blocks are highlighted with highlight.js on the same palette as source excerpts. The thread and composer are capped at 1080px; answer prose lines at 92ch. Mobile history has its own drawer; evidence opens in a sheet. Nothing polls: one event stream per Product feeds the rail dot, the top-bar verdict pill and the Status page, and a quiet "Reconnecting…" strip shows above the page while that stream is down. A dropped chat answer resumes on its own; Stop ends it on the server.
+**Exceptions.** Setup and "Reading your code" use 38rem and start at `4cqh` and `9cqh` on wide screens. Sign-in, not found and error use `CalmPage`: 26rem, centred, mark, heading, one sentence, next step. Ask home places the question box on the horizon (`--home-line: max(45cqh, 20rem)`). An answer is 45rem, and from 1280px 76rem with a 26rem sources column; narrower screens open sources in a bottom sheet.
 
-Spacing follows the observed steps in the frontmatter. Use tighter gaps inside controls and wider padding between sections. Mobile setup removes the outer card boundary and uses a step count with a 3px progress track. The body scrolls within the available viewport while the footer stays pinned with safe-area padding. The repository footer shows a selected count beside the primary action. Primary buttons and regular inputs have 44px targets; branch selectors remain 38px high. Repository tables become stacked rows with inline language and revision metadata, while the separate desktop columns disappear. The verified [mobile setup screenshot](.impeccable/review/setup-mobile.jpg) records this approved responsive composition.
+**Sidebar.** From 768px, always 256px and labelled: logo, "Find or ask" (Command K or Ctrl K), Ask, Search, Connect an agent, Index health, recent questions by day, Settings, Add a Product, Sign out (beta installs), Product switcher with a one-line health note. Testers get no Connect, Settings or Add a Product. Below 768px: a 56px bar (mark, page name, menu) and a 300px sheet with the same content.
+
+Touch targets grow to about 44px on phones. On phones, setup's buttons stick to the foot on the last two steps.
 
 ## Elevation & Depth
 
-Tonal layering and one-pixel borders define everyday depth. Cards and static panes have no drop shadows. Focused fields gain soft blue rings. Global navigation uses an inset boundary. Dropdown overlays follow the supplied macOS glass reference: smoked charcoal glass with a subtle cool-to-neutral tint, 28px backdrop blur, 16px corners, a luminous boundary and inner top-edge highlight, and a deep soft offset shadow. Option highlights and separators use translucent white. Browsers without backdrop filtering retain the opaque dark surface. Shadows also belong to the mobile drawer and queued-result toasts. Their exact values are recorded in the sidecar.
+Depth comes from surface steps and 1px lines. A thing has a border or a shadow, never both. Cards, rows and panels take a border. Floating things (dialog, sheet, menu, popover, select, pop-up message) take `shadow-lift` (`--lift`: a light inner top edge and a deep soft drop) and no border. The filled button has its own warm glow.
 
-Background transitions run for 150ms with ease. The evidence sheet enters over 180ms. Streaming indicators pulse. Route-level boot shows only the approved Falkon mark, centered, with its three wing bars sweeping in sequence over 1.4 seconds. Containers that load their own data (status, connect, chat, chat history, evidence, the repository picker, search results) show content-shaped skeletons that mirror the loaded layout, so nothing jumps when data arrives. No visible loading copy or artificial delay. Accessible status labels remain available. Reduced-motion settings show a static mark and still skeletons. Keep motion tied to state changes.
+`glass` is the one frosted surface, the question box (28px blur, saturation 1.5). It carries both a border and a shadow, the one exception to the rule; do not copy it.
 
-**The Flat Surface Rule.** Keep resting cards flat. Reserve shadows for overlays and use borders or selection rings for ordinary hierarchy.
+### Light
+The horizon (`components/layout/horizon.tsx`) is drawn behind Ask and setup: full at Ask home, lowered to the foot at half opacity elsewhere. Do not add it to other pages. Proof lights up: the sentence a source supports gets `primary` at 14% with a 3px spread; its source lines get the same tint and a warm line number.
+
+### Motion
+Motion answers a change of state. Easing is `--ease-out`, `cubic-bezier(0.16, 1, 0.3, 1)`.
+
+- Controls 200ms; proof light 300ms; page change fades in 150ms; setup steps rise 300ms.
+- The question box travels from home into the answer, and source cards move, on a spring (0.55s, bounce 0.1). Only Ask uses `motion`, loaded after the page.
+- The horizon moves over 1s, by translate and opacity.
+- Waiting: the mark's feather (`catch-light`, 1.4s), a sliding bar for a repository being read (`animate-reading`, 1.6s), `animate-blink` for the writing cursor and working dot, content-shaped skeletons for loading blocks. A percentage is shown only for the whole Product.
+
+With reduced motion, CSS animations and transitions drop to 1ms, `motion` moves nothing, and scripted scrolling jumps (`lib/still.ts`).
 
 ## Shapes
 
-Controls share modest rounded corners. Navigation is slightly tighter, panels broader, and the composer broader still. The frontmatter records their distinct observed radii. Badges and scope indicators are pills; state dots and avatars are circles. Code chips and citation markers have compact corners. The user question has an asymmetric lower corner; answer prose has no enclosing bubble.
+`--radius` is 10px. Buttons, inputs and nav rows 10px (`lg`); small buttons and cite numbers 8px (`md`); cards, menus, popovers and dashed blocks 16px (`xl`); dialogs and the question box 22px; pills, the send button and state dots are round. A dashed border means "not proven".
 
 ## Components
 
-### Buttons
+**Mark** (`components/ui/brand.tsx`): a diving bird in `currentColor` whose tail feather alone takes `primary`, and alone moves. Use `Mark`, or `Logo` with the wordmark "Falkon". Do not recolour the body, redraw it, colour another part, animate it when nothing is loading, or use it as decoration. Files: `public/brand/falkon-mark.svg`, `falkon-app-icon.svg` (favicon and README). Code host logos sit on white tiles (`ProviderLogo`).
 
-Primary buttons are white with dark labels. Default buttons use a raised dark fill and visible border; ghost buttons use muted text on transparent backgrounds. All use compact spacing, medium weight, restrained hover changes, and visible keyboard focus. Busy buttons disable repeat activation. Disabled controls use subdued text and fill. Small buttons retain the existing compact variant.
+**Buttons.** `default` is filled warm, `outline` and `ghost` for the rest, `destructive` for a confirmed delete, `link` rarely. Sizes `sm` 32px, default 40px, `lg` 48px. Hover changes fill; press scales to 0.98. Disabled buttons never fade: text turns `muted-foreground` (`faint` on ghost and link), filled ones turn `secondary`, and `default` gains an `input` inset line. A button that is busy but must keep keyboard focus uses `aria-disabled`, not `disabled`, and shows a spinner.
 
-### Inputs / Fields
+**Fields.** `field` fill, `input` border, label above, help below, error beside the field in `destructive` with the next step. Focus is a `ring` border plus 3px ring. Token fields are uncontrolled, so the value never reaches page HTML.
 
-Fields sit on the page background with a stronger border. Focus uses the muted neutral border without a halo. Errors use a red border and accompanying explanation. Labels and help text remain outside the field. The chat composer uses the same neutral focus border in a separate multiline container with a scope pill and white send button. All selection dropdowns use a shared Radix control with a padded Lucide chevron and checked options. Repository branch buttons use a neutral keyboard focus outline. Their checked-option menu opens beside the field on desktop, switches sides to avoid viewport edges, and opens below the field on mobile.
+**Question box** (`composer.tsx`): large at home, one line under an answer, warm border on focus. It shows a repository count that opens the list, and Send, or Stop while answering.
 
-### Navigation
+**Answer.** Question as heading; one line saying how it was checked; prose with cite numbers; "What Falkon couldn't see" (`Unseen`, dashed) for gaps; "Ask next". One source is open at a time. A refusal says why and what to try.
 
-The selected destination uses a dark tonal fill, light text, and an inset boundary. Hover brightens the same plane. The Product switcher lives in the top bar. The rail lists Status, Chat, Search and Connect, the chat history, and Settings last, with the Status state dot riding on its icon while closed. Labels stay in the DOM and are revealed when the rail opens. On mobile the same rail content opens as a 300px sheet from the top bar.
+**Question rows.** Full-width rows with an arrow that slides and warms on hover.
 
-### Chips / Tags
+**Notices** (`Notice`): info, `warn`, `err`; errors are announced. **Pop-up messages** (sonner): bottom right, above the question box on Ask; errors stay until closed.
 
-Badges use a quiet outline, pill silhouette, and optional state dot. Semantic variants apply matching text, border, and soft background. Citation markers use mono numbers and compact corners, with a darker blue selected fill. State labels remain readable without color.
+**Delete and undo.** Deleting a question hides it and offers Undo for 6 seconds; the request is sent when the message leaves. Deleting a Product needs its id typed.
 
-### Cards / Containers
-
-Components are shadcn/ui (new-york, Radix) themed through the CSS variables in `src/app/globals.css`; chat structure uses AI Elements (Conversation, Message, PromptInput, ChainOfThought, Shimmer). Cards use s1 with a subtle boundary, a bordered header strip, and no shadow; fact tiles share one hairline grid rather than floating as separate cards. Header, body, footer, and detail sections have distinct padding and dividers. No decorative shadows. Alerts use inline icon, title, and explanation; error and warning variants apply the corresponding soft fill.
-
-### Evidence
-
-Source excerpts preserve repository, path, revision, and line range. Cited lines use a faint blue background with a blue leading edge. Answers remain plain prose with attached citation controls; unresolved targets, abstentions, and generation changes keep their own treatments.
+**Index health.** One sentence answering "are answers current?", then what still works and what doesn't, one next step, repository rows, gaps, and closed Details.
 
 ## Do's and Don'ts
 
-### Do:
+- **Do** show at most one filled warm button per screen, on the next step. "Try it" on Ask's first visit and "Ask again" on the newest answer step back to `outline` while the question box holds text.
+- **Do** use warm light as evidence or next step. **Don't** add it for decoration.
+- **Do** keep focus rings opaque: `ring` or `destructive`, never `ring/50`. The base outline is 2px, offset 2px.
+- **Don't** fade disabled field text or labels; use `muted-foreground` and a plain border.
+- **Do** give a missing browser feature a way forward. Clipboard refused: select the text and say how to copy it (`useCopy`), or say copying is blocked. Storage blocked: the saved question is not kept and nothing breaks. No Web Locks: send without the lock.
+- **Don't** call an unconfirmed result failed. Only a 4xx proves nothing happened; otherwise say Falkon could not confirm it, and what to check.
+- **Don't** claim an agent is connected; Falkon cannot see that.
+- **Don't** show predicted or unresolved material as proof.
 
-- Do retain the approved Falkon mark and proper source-provider logos.
-- Do show state labels alongside color and keep revisions, paths, and excerpts in Geist Mono.
-- Do retain keyboard focus, disabled reasons, and reduced-motion behavior.
-- Do use the locked surface briefs for page composition.
+### Speed and size
+On the production build at 4x processor slow-down, asking from home, opening a source and changing page must each keep 95% of frames within 20ms with no gap over 100ms. Ask page JavaScript may grow at most 60 KB compressed over the base. Measured 2026-12-25: 95% of frames within 16.8ms in nine runs, longest gap 83ms; 545,670 bytes against 488,455 (+57,215, limit 61,440).
 
-### Don't:
-
-- Don't add decorative gradients, ornamental imagery, or invented brand accents.
-- Don't turn the status view into telemetry charts or metric tiles.
-- Don't style predicted hints as verified source evidence.
-- Don't ship synthetic data or a demo account in the app; mock data lives in tests only.
+### What tests enforce
+`tests/contrast.test.mts`: text tokens 4.5:1 on every surface and on filled controls and state fills; code colours 4.5:1; rings and field borders 3:1; no translucent ring; no faded disabled text in input, select, input group, command, label, button, tabs, toggle and dropdown menu; `dark:` always applies. `tests/ask-view.test.tsx` holds those two step-backs. `setup-flow.test.tsx` and `repair-token.test.mts` hold where a token may go. Nothing checks the border-or-shadow rule, the one-warm rule on other screens, or the speed and size limits.

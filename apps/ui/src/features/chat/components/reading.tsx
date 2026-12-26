@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check } from "lucide-react";
 import type { Product, Status } from "@falkon/contracts";
@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { cn } from "@/lib/utils";
+import { currentRepositories } from "@/features/status/repo-state";
 import { readState } from "../lib/reading";
 import { starters } from "../lib/suggestions";
 
+const OPERATOR = "Ask whoever runs Falkon to look.";
 const TONE = { green: "text-success", red: "text-destructive", blue: "text-foreground", "": "text-muted-foreground" };
 
 /** Ask before the first index: how far Falkon is, and the first question chosen while waiting. */
@@ -17,34 +19,45 @@ export function Reading({
   product,
   status,
   chosen,
+  tester = false,
   onChoose,
 }: {
   product: Product;
   status: Status;
   /** The question kept for when the index is ready, or "". */
   chosen: string;
+  /** Beta testers have no Settings and no retry. */
+  tester?: boolean;
   onChoose: (question: string) => void;
 }) {
   // Kept as first shown: the list must not reshuffle under the pointer as repositories finish.
   const [suggested] = useState(() => starters(product.repositories));
   const [own, setOwn] = useState("");
-  const rows = product.repositories.map((repo) => ({ repo, state: readState(repo, status) }));
+  // Arriving from setup, focus is nowhere: start at the heading. From a link, it stays on the link.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (document.activeElement === document.body) heading.current?.focus({ preventScroll: true });
+  }, []);
+  const rows = currentRepositories(product, status).map((repo) => ({ repo, state: readState(repo, status) }));
   const skipped = rows.every(({ state }) => state.label === "Skipped");
   const failed = status.build === "failed" || skipped;
+  // The engine can leave a repository at "indexing" when the build around it failed: nothing is being read.
+  if (status.build === "failed")
+    for (const row of rows) if (row.state.label === "Reading" || row.state.label === "Waiting") row.state = { label: "Not read", tone: "" };
   const options = chosen && !suggested.includes(chosen) ? [...suggested, chosen] : suggested;
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto grid max-w-[38rem] gap-10 px-4 pt-8 pb-16 md:px-6 md:pt-[9cqh]">
         <header className="grid justify-items-start gap-4">
           <Mark size={44} loading={!failed} />
-          <h1 className="display text-[1.75rem] leading-tight md:text-[2.25rem]">
+          <h1 ref={heading} tabIndex={-1} className="display rounded-sm text-[1.75rem] leading-tight outline-none md:text-[2.25rem]">
             {skipped ? "There is nothing to read yet" : failed ? "Falkon couldn’t read your code" : "Reading your code"}
           </h1>
           <p role="status" className="max-w-[56ch] text-base leading-7 text-muted-foreground">
             {skipped
-              ? "Every repository was skipped, so there is nothing to answer from. Index health shows why, and Settings is where you choose other repositories."
+              ? `Every repository was skipped, so there is nothing to answer from. ${tester ? OPERATOR : "Index health shows why, and Settings is where you choose other repositories."}`
               : failed
-                ? "None of the repositories could be read, so there is nothing to answer from yet. Index health shows what went wrong and lets you try again."
+                ? `None of the repositories could be read, so there is nothing to answer from yet. ${tester ? OPERATOR : "Index health shows what went wrong and lets you try again."}`
                 : chosen
                   ? "Your question is saved. Falkon answers it as soon as a repository has been read."
                   : "You can choose a question while you wait. Asking works as soon as a repository has been read."}

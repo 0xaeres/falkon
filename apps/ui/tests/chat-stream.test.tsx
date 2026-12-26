@@ -107,3 +107,17 @@ test("a send counts as refused only when the engine cannot have stored the quest
   // A broken gateway or a lost connection: it may have arrived, so it is not sent again without being asked.
   for (const error of [new ApiError("?", 500), new ApiError("?", 502), new ApiError("?", 504), new TypeError("Failed to fetch")]) assert.equal(refused(error), false);
 });
+
+test("a reload that lands after a new send keeps what was sent, in its place", async () => {
+  const { mergeReload } = await import("../src/features/chat/lib/answer");
+  const say = (id: string, role: "user" | "assistant") => ({ id, role, parts: [{ type: "text" as const, text: id }] });
+  // The resumed turn has a placeholder question; the stored thread knows the real one.
+  const resumed = [say("q0", "user"), say("a0", "assistant"), say("resumed-2", "user"), say("late", "assistant")];
+  const stored = [say("q0", "user"), say("a0", "assistant"), say("q1", "user"), say("a1", "assistant")];
+  const ids = (list: { id: string }[]) => list.map((m) => m.id);
+  assert.deepEqual(ids(mergeReload(resumed, stored, resumed.length)), ids(stored));
+  const sentSince = [...resumed, say("follow-up", "user"), say("writing", "assistant")];
+  assert.deepEqual(ids(mergeReload(sentSince, stored, resumed.length)), [...ids(stored), "follow-up", "writing"]);
+  // A reload that does not hold the resumed answer yet must not take it off the page.
+  assert.deepEqual(ids(mergeReload(sentSince, stored.slice(0, 2), resumed.length)), ids(sentSince));
+});

@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
 import type { ThreadSummary } from "@falkon/contracts";
 import { Button } from "@/components/ui/button";
+import { useMinute } from "@/features/status/use-minute";
 import { relativeTime } from "@/lib/format";
 import { QuestionRow, QuestionRows } from "./question-row";
 
@@ -25,6 +26,7 @@ export function Home({
   onAsk: (question: string) => void;
 }) {
   const firstVisit = recent.length === 0;
+  const now = useMinute();
   return (
     <div
       className="min-h-0 flex-1 overflow-y-auto"
@@ -77,7 +79,7 @@ export function Home({
                   <QuestionRow
                     key={thread.id}
                     text={thread.title}
-                    note={relativeTime(new Date(thread.updatedAt).toISOString())}
+                    note={relativeTime(new Date(thread.updatedAt).toISOString(), now)}
                     href={`/${productId}/chat/${thread.id}`}
                   />
                 ))}

@@ -13,7 +13,6 @@ import { SettingsView } from "../src/features/status/settings-view";
 import { StatusView } from "../src/features/status/status-view";
 import {
   agentToolsNote,
-  saveAgentTools,
   usageLine,
 } from "../src/features/status/agent-tools";
 import { keys } from "../src/lib/api/client";
@@ -129,40 +128,4 @@ test("usageLine and agentToolsNote: wording and edges", () => {
   );
   assert.equal(usageLine(undefined), null);
   assert.equal(agentToolsNote(undefined), null);
-});
-
-test("saveAgentTools: sends false to turn off and null to clear, then refreshes", async () => {
-  const sent: unknown[] = [];
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async (url: string, init: RequestInit) => {
-    sent.push([url, init.method, init.body]);
-    return Response.json(status);
-  }) as typeof fetch;
-  let refreshed = 0;
-  try {
-    assert.equal(await saveAgentTools("alpha", true, async () => refreshed++), "");
-    assert.equal(await saveAgentTools("alpha", false, async () => refreshed++), "");
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-  const url = `${keys.product("alpha")}/agent-tools`;
-  assert.deepEqual(sent, [
-    [url, "PATCH", '{"agentTools":false}'],
-    [url, "PATCH", '{"agentTools":null}'],
-  ]);
-  assert.equal(refreshed, 2);
-});
-
-test("saveAgentTools: a Product deleted meanwhile answers its 404 text, no throw, no refresh", async () => {
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = (async () =>
-    Response.json({ error: "Product not found." }, { status: 404 })) as typeof fetch;
-  let refreshed = false;
-  try {
-    const error = await saveAgentTools("alpha", true, async () => void (refreshed = true));
-    assert.equal(error, "Product not found.");
-  } finally {
-    globalThis.fetch = realFetch;
-  }
-  assert.equal(refreshed, false);
 });

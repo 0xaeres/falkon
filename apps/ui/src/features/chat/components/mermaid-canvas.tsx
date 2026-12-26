@@ -102,7 +102,7 @@ export function Canvas({ svg, tall = false }: { svg: string; tall?: boolean }) {
   return (
     <div
       ref={viewport}
-      className="diagram-canvas relative cursor-grab touch-none overflow-hidden bg-background bg-[radial-gradient(circle,#27272a_1px,transparent_1px)] [background-size:16px_16px] select-none active:cursor-grabbing"
+      className="diagram-canvas relative cursor-grab touch-none overflow-hidden bg-background bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:16px_16px] select-none active:cursor-grabbing"
       style={{ height: tall ? "100%" : (height ?? 280) }}
       onPointerDown={down}
       onPointerMove={move}

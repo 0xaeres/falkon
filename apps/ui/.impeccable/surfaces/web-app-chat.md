@@ -4,42 +4,40 @@ slug: "web-app-chat"
 primary_target: "src/features/chat/chat-view.tsx"
 related_targets:
   [
-    "src/features/chat/evidence-panel.tsx",
-    "src/app/(workspace)/[productId]/chat/[threadId]/page.tsx",
+    "src/features/chat/components/home.tsx",
+    "src/features/chat/components/turn.tsx",
+    "src/features/chat/components/sources.tsx",
+    "src/features/chat/components/reading.tsx",
     "src/components/layout/workspace-shell.tsx",
   ]
 ---
 
-# Chat
+# Ask
 
-Implemented in `src/features/chat/chat-view.tsx` and `src/features/chat/evidence-panel.tsx`, routed under `src/app/(workspace)/[productId]/chat/`, scoped to one Product. Shared navigation is in `src/components/layout/workspace-shell.tsx`.
+Mounted by `src/app/(workspace)/[productId]/chat/`, scoped to one Product. System rules are in `DESIGN.md`.
 
 ## Scope and mode
 
-Operate. The product owner asks free-form questions about one Product's code and verifies each answer against exact source evidence. Threads with follow-ups, saved per Product. No cross-Product questions, no Jira or Confluence, no uploads. Semantic predictions, if shown, are labelled predicted and never presented as evidence.
+Operate. A teammate asks about one Product's code and checks the answer against exact lines. Questions are kept per Product, with follow-ups. No cross-Product questions.
 
 ## Approved composition
 
-Three-pane, chosen 2026-10-11 (seed key 59adddfc): `.impeccable/mocks/decision/three-pane.html`. Full mockups: `.impeccable/mocks/chat/index.html`. Brief locked by the user 2026-10-11.
+Blue hour, approved 2026-12-25. Home: one question box on the lit horizon, starter and recent questions. First visit: two sentences and one warm "Try it" button. Answer: a 45rem column with sources beside it from 1280px, in a bottom sheet below that; the question box sits under the answer.
 
 ## Direction contract
 
-THESIS: A familiar three-pane chat where evidence is never more than one glance away; refuses chatbot styling, uncited prose, and confident tone on partial answers.
+THESIS: A question, a plain answer, and its proof one press away; no uncited claims and no confident tone on partial answers.
 
-OWN-WORLD: Inherits setup's category-standard world: near-black `#0A0A0A`, surfaces `#111113`/`#18181B`, borders `#27272A`/`#3F3F46`, Geist for prose, Geist Mono for paths, revisions, and code. Citation markers are small mono chips; the active one and selected evidence tab use `#2563EB` with white text. Amber callouts for unresolved targets and partial results.
+OWN-WORLD: Ink-blue sky, one warm light for proof and next step, dashed outline for what is not known.
 
-STORY: The owner asks, watches the answer stream in with numbered citations, opens each citation's excerpt with its repository, path, line range, and revision, notes what Falkon could not see, and asks a follow-up.
+STORY: Ask, watch plain progress steps, read, open a source and see its sentence light, note what Falkon couldn't see, ask next.
 
-FIRST VIEWPORT: Shared vertical navigation (240px, collapsible to a 56px icon rail, collapsed by default below 1280px, a drawer on mobile): mark, Product switcher, Status, Chat, Connect, Settings. Separate 240px chat history column: New thread and Product-scoped conversations grouped by day. History remains visible when navigation collapses. Flexible centre: questions as right-aligned bubbles, answers as plain prose with a meta line, composer pinned at the bottom. Right 440px: Evidence panel with numbered tabs and selected excerpt. At 768–1279px, history is 220px and evidence opens in a sheet. Below 768px, history uses its own header button and drawer. User-approved separation on 2026-10-11.
+FIRST VIEWPORT: Sidebar, then a centred heading and the question box across the horizon line.
 
-FORM: Surface structure 1 of the ranked list (three-pane), dealt by seed key 59adddfc; world is the category standard.
+FORM: Single column that gains a sources column.
 
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH: the finish review listed open items (see the delivery spec); this brief does not record them as closed
 
 ## States
 
-Empty thread with Product-specific example questions; streaming; grounded; partial (reasons from `partialReasons`); unresolved target; abstention as a first-class answer with reason and what to try; generation changed mid-thread (divider, later answers use the new generation); no generation yet (composer disabled, link to status); authorization unavailable; network error with retry. Evidence panel collapses when nothing is selected; under 1280px the sidebar starts collapsed; evidence opens as a sheet below 1280px.
-
-## Open decisions
-
-Free-form questions need the general `retrieve` endpoint (today's query API needs an HTTP route target); thread storage; re-running an old thread against a newer generation.
+Home (first visit, returning); reading before the first index (saved first question, nothing read, all skipped); answering, with Stop; checked; partly checked; refusal; answer that did not finish; conversational reply; stopped or failed with retry; code re-read between answers; reconnecting; loading skeletons.

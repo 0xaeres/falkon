@@ -15,7 +15,7 @@ export function ChatSkeleton({ home = false }: { home?: boolean }) {
         <div
           role="status"
           aria-label="Loading this question"
-          className="mx-auto w-full max-w-[45rem] flex-1 px-4 pt-8 md:px-6 md:pt-14 xl:max-w-[76rem] xl:pr-[30.5rem]"
+          className="mx-auto w-full max-w-[45rem] flex-1 px-4 pt-8 md:px-6 md:pt-16 xl:max-w-[76rem] xl:pr-[30.5rem]"
         >
           <Skeleton className="h-9 w-[80%]" />
           <Skeleton className="mt-7 h-5 w-64" />
