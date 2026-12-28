@@ -1,20 +1,13 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useSWRConfig, type ScopedMutator } from "swr";
 import { Pencil } from "lucide-react";
 import type { KnowledgeActionRequest, Status } from "@falkon/contracts";
 import { useWorkspace } from "@/components/layout/workspace-shell";
 import { ProviderLogo } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -27,17 +20,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Notice, Page, PageHeader } from "@/components/ui/primitives";
-import { api, keys } from "@/lib/api/client";
-import { agentToolsNote, saveAgentTools } from "./agent-tools";
+import { Notice } from "@/components/ui/primitives";
+import { api, ApiError, keys } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
+import { firstQuestion } from "@/features/chat/lib/first-question";
+import { agentToolsNote } from "./agent-tools";
 import { knowledgeLine } from "./knowledge";
 
 const ACTIONS = [
@@ -57,6 +44,27 @@ export function press(
     : { armed: "", send: true };
 }
 
+/** Only a refusal (4xx) proves nothing happened; a lost answer or a server failure may have come after the change. */
+function unanswered(error: unknown, refused: string, unknown: string) {
+  if (!(error instanceof ApiError) || error.status >= 500) return `${unknown} Reload the page to check before trying again.`;
+  return `${refused} ${error.message.replace(/ ?Try again\.$/, "")} Reload the page, then try again.`;
+}
+
+/** Makes a change, then reads the page again, and says which of the two failed; "" when both worked. */
+export async function changeThenReload(subject: string, change: () => Promise<unknown>, reload: () => Promise<unknown>) {
+  try {
+    await change();
+  } catch (error) {
+    return unanswered(error, `${subject} was not changed.`, `Falkon could not confirm the change to ${subject}.`);
+  }
+  try {
+    await reload();
+  } catch {
+    return `The change to ${subject} was accepted, but this page could not refresh. Reload the page to see it.`;
+  }
+  return "";
+}
+
 /** Deletes the Product, drops its cached reads, and leaves for /setup. Returns the error text, or "" on success. */
 export async function removeProduct(
   id: string,
@@ -66,10 +74,10 @@ export async function removeProduct(
   try {
     await api.deleteProduct(id);
   } catch (error) {
-    return error instanceof Error
-      ? error.message
-      : "The request could not be sent. Try again.";
+    return unanswered(error, "The Product was not deleted.", "Falkon could not confirm that the Product was deleted.");
   }
+  // A new Product with the same id must not send the question chosen for this one.
+  firstQuestion.remove(id);
   // Leave first: a refetch of the now-404 Product must not flash an error on this page.
   push("/setup");
   await mutate(
@@ -102,7 +110,7 @@ export function DeleteForm({
   return (
     <>
       <label className="grid gap-2 text-sm">
-        <span>
+        <span className="[overflow-wrap:anywhere]">
           Type <code className="font-mono">{slug}</code> to confirm.
         </span>
         <Input
@@ -126,6 +134,22 @@ export function DeleteForm({
   );
 }
 
+/** One purpose: a plain heading, a sentence, its controls. */
+function Group({ title, sentence, action, children, className }: { title: string; sentence: ReactNode; action?: ReactNode; children?: ReactNode; className?: string }) {
+  return (
+    <section className={cn("grid gap-4 border-t pt-8", className)}>
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0 flex-1 basis-64">
+          <h2 className="text-base font-medium">{title}</h2>
+          <p className="max-w-[55ch] text-[0.9375rem] leading-6 text-muted-foreground [overflow-wrap:anywhere]">{sentence}</p>
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function DangerZone({ id }: { id: string }) {
   const { mutate } = useSWRConfig();
   const router = useRouter();
@@ -143,47 +167,39 @@ function DangerZone({ id }: { id: string }) {
     }
   }
   return (
-    <Card className="col-span-12 border-destructive/50">
-      <CardHeader>
-        <CardTitle>
-          <h2 className="text-destructive">Danger zone</h2>
-        </CardTitle>
-        <CardDescription>
-          Deleting a Product removes its chats and any repositories no other
-          Product needs. This cannot be undone.
-        </CardDescription>
-        <CardAction>
-          <Dialog
-            onOpenChange={() => {
-              setTyped("");
-              setError("");
-            }}
-          >
-            <DialogTrigger asChild>
-              <Button variant="outline" size="sm" className="text-destructive">
-                Delete Product
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Delete {id}?</DialogTitle>
-                <DialogDescription>
-                  This removes the Product and its chats for good.
-                </DialogDescription>
-              </DialogHeader>
-              <DeleteForm
-                slug={id}
-                typed={typed}
-                busy={busy}
-                error={error}
-                onType={setTyped}
-                onConfirm={() => void confirm()}
-              />
-            </DialogContent>
-          </Dialog>
-        </CardAction>
-      </CardHeader>
-    </Card>
+    <Group
+      className="mt-12 border-destructive/50"
+      title="Delete this Product"
+      sentence="Deleting a Product removes its chats and any repositories no other Product needs. This cannot be undone."
+      action={
+        <Dialog
+          onOpenChange={() => {
+            setTyped("");
+            setError("");
+          }}
+        >
+          <DialogTrigger asChild>
+            <Button variant="outline" className="text-destructive">
+              Delete Product
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle className="[overflow-wrap:anywhere]">Delete {id}?</DialogTitle>
+              <DialogDescription>This removes the Product and its chats for good.</DialogDescription>
+            </DialogHeader>
+            <DeleteForm
+              slug={id}
+              typed={typed}
+              busy={busy}
+              error={error}
+              onType={setTyped}
+              onConfirm={() => void confirm()}
+            />
+          </DialogContent>
+        </Dialog>
+      }
+    />
   );
 }
 
@@ -196,37 +212,32 @@ function AgentTools({ id, setting }: { id: string; setting: NonNullable<Status["
   async function change(on: boolean) {
     setBusy(true);
     setError("");
-    setError(await saveAgentTools(id, !on, refreshStatus));
+    // Read directly first: the cached refresh swallows its own failure.
+    setError(
+      await changeThenReload(
+        "Agent tools",
+        () => api.agentTools(id, { agentTools: on ? null : false }),
+        async () => {
+          await api.status(keys.status(id));
+          await refreshStatus();
+        },
+      ),
+    );
     setBusy(false);
   }
   return (
-    <Card className="col-span-12">
-      <CardHeader>
-        <CardTitle>
-          <h2>Agent tools</h2>
-        </CardTitle>
-        <CardDescription>
-          Let agents connected to this Product ask questions and list models over MCP.
-          {note && <> {note}</>}
-        </CardDescription>
-        <CardAction>
-          <label className="flex min-h-11 min-w-11 cursor-pointer items-center gap-2 px-1 text-sm">
-            {busy && <Spinner className="text-muted-foreground" />}
-            <Switch
-              checked={!setting.off}
-              disabled={busy}
-              onCheckedChange={(on) => void change(on)}
-              aria-label="Agent tools"
-            />
-          </label>
-        </CardAction>
-      </CardHeader>
-      {error && (
-        <Notice tone="err" className="m-5 mt-0 w-auto">
-          {error}
-        </Notice>
-      )}
-    </Card>
+    <Group
+      title="Agent tools"
+      sentence={<>Let agents connected to this Product ask questions and list models over MCP.{note && <> {note}</>}</>}
+      action={
+        <label className="flex min-h-11 min-w-11 cursor-pointer items-center gap-2 px-1 text-sm">
+          {busy && <Spinner className="text-muted-foreground" />}
+          <Switch checked={!setting.off} disabled={busy} onCheckedChange={(on) => void change(on)} aria-label="Agent tools" />
+        </label>
+      }
+    >
+      {error && <Notice tone="err">{error}</Notice>}
+    </Group>
   );
 }
 
@@ -239,148 +250,123 @@ export function SettingsView() {
   const kbLine = knowledgeLine(kb);
   // One request at a time: a double click cannot send the same action twice.
   async function ask(repo: string, action: KnowledgeActionRequest["action"]) {
+    if (busy) return;
     const step = press(armed, repo, action);
     setArmed(step.armed);
     if (!step.send) return;
     setBusy(repo);
     setActionError("");
-    try {
-      await api.knowledge(product.id, { repo, action });
-      await refresh();
-    } catch (error) {
-      setActionError(
-        error instanceof Error
-          ? error.message
-          : "The request could not be sent. Try again.",
-      );
-    } finally {
-      setBusy("");
-    }
+    const name = product.repositories.find((entry) => entry.id === repo)?.name ?? repo;
+    setActionError(
+      await changeThenReload(
+        name,
+        () => api.knowledge(product.id, { repo, action }),
+        async () => {
+          await api.status(keys.status(product.id));
+          await refresh();
+        },
+      ),
+    );
+    setBusy("");
   }
   return (
-    <Page>
-      <PageHeader title="Settings" description={product.name} />
-      <Card className="col-span-12">
-        <CardHeader className="border-b pb-3">
-          <CardTitle>
-            <h2>Product</h2>
-          </CardTitle>
-          <CardDescription>
-            Identity and source of this Product.
-          </CardDescription>
-          <CardAction>
-            <Button asChild variant="outline" size="sm">
-              <Link href={`/setup?edit=${product.id}`}>
-                <Pencil data-icon="inline-start" />
-                Edit repositories
-              </Link>
-            </Button>
-          </CardAction>
-        </CardHeader>
-        <dl className="grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-          <div className="px-5 py-4">
-            <dt className="text-xs text-muted-foreground">productId</dt>
-            <dd className="mt-1 font-mono text-[0.8125rem]">{product.id}</dd>
+    <div className="mx-auto grid w-full max-w-[45rem] grid-cols-[minmax(0,1fr)] content-start gap-8 px-4 pt-8 pb-24 md:px-6 md:pt-16">
+      <header className="grid gap-2">
+        <h1 className="display text-2xl leading-tight md:text-[2rem]">Settings</h1>
+        <p className="text-base leading-7 text-muted-foreground [overflow-wrap:anywhere]">{product.name}</p>
+      </header>
+      <Group
+        title="Repositories"
+        sentence="The code this Product covers: add or remove repositories, or change a branch."
+        action={
+          <Button asChild variant="outline">
+            <Link href={`/setup?edit=${product.id}`}>
+              <Pencil data-icon="inline-start" />
+              Edit repositories
+            </Link>
+          </Button>
+        }
+      >
+        <dl className="grid gap-4 text-[0.9375rem] sm:grid-cols-3">
+          <div className="min-w-0">
+            <dt className="text-[0.8125rem] text-muted-foreground">productId</dt>
+            <dd className="font-mono text-[0.8125rem] [overflow-wrap:anywhere]">{product.id}</dd>
           </div>
-          <div className="px-5 py-4">
-            <dt className="text-xs text-muted-foreground">Code host</dt>
-            <dd className="mt-1 flex items-center gap-2 text-[0.8125rem]">
-              <ProviderLogo
-                provider={product.provider}
-                size={12}
-                className="p-1"
-              />
-              {product.host}
+          <div className="min-w-0">
+            <dt className="text-[0.8125rem] text-muted-foreground">Code host</dt>
+            <dd className="flex items-center gap-2">
+              <ProviderLogo provider={product.provider} size={12} className="p-1" />
+              <span className="min-w-0 [overflow-wrap:anywhere]">{product.host}</span>
             </dd>
           </div>
-          <div className="px-5 py-4">
-            <dt className="text-xs text-muted-foreground">Repositories</dt>
-            <dd className="mt-1 text-[0.8125rem]">
-              {product.repositories.length} connected
-            </dd>
+          <div>
+            <dt className="text-[0.8125rem] text-muted-foreground">Repositories</dt>
+            <dd>{product.repositories.length} connected</dd>
           </div>
         </dl>
-      </Card>
-      {status?.agentTools && (
-        <AgentTools id={product.id} setting={status.agentTools} />
-      )}
+      </Group>
       {kb && (
-        <Card className="col-span-12">
-          <CardHeader className="border-b pb-3">
-            <CardTitle>
-              <h2>Knowledge base</h2>
-            </CardTitle>
-            <CardDescription>
-              {kb.state === "off"
-                ? "The knowledge base is turned off in the config."
-                : kbLine}
-            </CardDescription>
-          </CardHeader>
+        <Group
+          title="Knowledge base"
+          sentence="Written summaries of each repository, checked against its code, that answers can use."
+        >
+          <p className="text-[0.9375rem]">{kb.state === "off" ? "The knowledge base is turned off in the config." : kbLine}</p>
           {kb.state !== "off" && (
             <>
-              {actionError && (
-                <Notice tone="err" className="m-5 mb-0 w-auto">
-                  {actionError}
-                </Notice>
-              )}
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="pl-5">Repository</TableHead>
-                    <TableHead className="pr-5 text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {product.repositories.map((repo) => (
-                    <TableRow key={repo.id}>
-                      <TableCell className="pl-5" title={repo.id}>
-                        <div className="font-medium">{repo.name}</div>
-                        <div className="font-mono text-[0.6875rem] text-faint">
-                          {repo.organization}
-                        </div>
-                      </TableCell>
-                      <TableCell className="pr-5">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {busy === repo.id && (
-                            <Spinner className="mr-1 text-muted-foreground" />
-                          )}
-                          {ACTIONS.map(([action, label]) => (
-                            <Button
-                              key={action}
-                              size="sm"
-                              variant={
-                                armed === repo.id && action === "delete"
-                                  ? "destructive"
-                                  : "outline"
-                              }
-                              disabled={busy !== ""}
-                              onClick={() => void ask(repo.id, action)}
-                            >
-                              {armed === repo.id && action === "delete"
-                                ? "Confirm delete"
-                                : label}
-                            </Button>
-                          ))}
-                          {armed === repo.id && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => setArmed("")}
-                            >
-                              Cancel
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+              <p className="text-[0.8125rem] leading-5 text-muted-foreground">
+                Scan writes or refreshes a repository’s summaries, Delete removes them, and Include brings a deleted one back.
+              </p>
+              {actionError && <Notice tone="err">{actionError}</Notice>}
+              <ul className="divide-y">
+                {product.repositories.map((repo) => (
+                  <li key={repo.id} title={repo.id} className="flex flex-wrap items-center gap-x-6 gap-y-2 py-3">
+                    <div className="min-w-0 flex-1 basis-44 [overflow-wrap:anywhere]">
+                      <div className="text-[0.9375rem] font-medium">{repo.name}</div>
+                      <div className="text-[0.8125rem] text-muted-foreground">{repo.organization}</div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {busy === repo.id && <Spinner className="mr-1 text-muted-foreground" />}
+                      {ACTIONS.map(([action, label]) => {
+                        const confirming = armed === repo.id && action === "delete";
+                        return (
+                          // aria-disabled, not disabled: a disabled button would drop keyboard focus.
+                          <Button
+                            key={action}
+                            data-action={action}
+                            size="sm"
+                            variant={confirming ? "destructive" : "outline"}
+                            aria-label={`${confirming ? "Confirm delete" : label} ${repo.name}`}
+                            aria-disabled={busy !== "" || undefined}
+                            className="h-9 aria-disabled:text-muted-foreground"
+                            onClick={() => void ask(repo.id, action)}
+                          >
+                            {confirming ? "Confirm delete" : label}
+                          </Button>
+                        );
+                      })}
+                      {armed === repo.id && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-9"
+                          onClick={(event) => {
+                            event.currentTarget.parentElement?.querySelector<HTMLElement>("[data-action=delete]")?.focus();
+                            setArmed("");
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </>
           )}
-        </Card>
+        </Group>
       )}
+      {status?.agentTools && <AgentTools id={product.id} setting={status.agentTools} />}
       <DangerZone id={product.id} />
-    </Page>
+    </div>
   );
 }

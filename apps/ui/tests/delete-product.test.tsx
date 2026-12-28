@@ -13,6 +13,7 @@ import {
   removeProduct,
   SettingsView,
 } from "../src/features/status/settings-view";
+import { firstQuestion } from "../src/features/chat/lib/first-question";
 import { keys } from "../src/lib/api/client";
 import { seedProducts } from "./mock-fixtures";
 
@@ -55,7 +56,7 @@ const deleteButton = (html: string) =>
 test("danger zone: every Product shows the Delete Product button, with or without a connection", () => {
   for (const p of [product, { ...product, connectionId: undefined }]) {
     const html = render(p);
-    assert.match(html, /Danger zone/);
+    assert.match(html, /Delete this Product/);
     assert.match(html, />Delete Product<\/button>/);
     assert.doesNotMatch(html, /config\.json/);
   }
@@ -131,4 +132,31 @@ test("removeProduct: failure returns the error and neither clears nor navigates"
     globalThis.fetch = realFetch;
   }
   assert.equal(touched, false);
+});
+
+test("a deleted Product takes its saved first question with it, so a new one with the same id sends nothing", async () => {
+  const kept = new Map<string, string>();
+  const realFetch = globalThis.fetch;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+      removeItem: (key: string) => void kept.delete(key),
+    },
+  });
+  try {
+    firstQuestion.choose("alpha", "Where are retries set?");
+    globalThis.fetch = (async () => Response.json({ error: "Busy." }, { status: 409 })) as typeof fetch;
+    await removeProduct("alpha", (async () => {}) as never, () => {});
+    assert.equal(firstQuestion.text("alpha"), "Where are retries set?", "kept while the Product is");
+    globalThis.fetch = (async () => new Response(null, { status: 204 })) as typeof fetch;
+    await removeProduct("alpha", (async () => {}) as never, () => {});
+    // Created again with the same id: nothing is waiting to be sent.
+    assert.equal(firstQuestion.text("alpha"), "");
+    assert.equal(kept.size, 0);
+  } finally {
+    globalThis.fetch = realFetch;
+    Reflect.deleteProperty(globalThis, "localStorage");
+  }
 });

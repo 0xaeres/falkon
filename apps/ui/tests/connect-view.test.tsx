@@ -86,10 +86,10 @@ test("Connect: auth notes only in apiKey mode; the default-address line only whe
     /Export FALKON_API_KEY, and keep it set when you run Codex\./,
   );
   assert.match(key, /VS Code asks for the key when the server starts\./);
-  assert.ok(!key.includes("local default address"));
+  assert.ok(!key.includes("only works on this computer"));
   assert.match(
     main(render(false, true)),
-    /Using the local default address\. Set FALKON_MCP_URL if agents connect from another machine\./,
+    /This address only works on this computer\..*set FALKON_MCP_URL/,
   );
 });
 

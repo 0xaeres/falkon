@@ -8,63 +8,89 @@ web
 
 ## Stack
 
-Next.js 16 App Router with React 19 and TypeScript (`@falkon/ui`, a workspace package). Tailwind CSS v4 with shadcn/ui components (Radix primitives) and AI Elements for chat, local Geist fonts, Lucide icons, and SWR support the interface. Same-origin Route Handlers under `src/app/api` forward to the Falkon engine's admin listener (`ENGINE_URL`) with an admin token that only the UI server reads; the browser never sees it. Without `ENGINE_URL` every route answers 503 "ENGINE_URL is not set". Mock data exists in `tests/` only.
+Next.js 16 App Router, React 19, TypeScript (`@falkon/ui`), Tailwind CSS v4 with shadcn/ui. Route Handlers under `src/app/api` forward to the engine (`ENGINE_URL`); the admin token stays on the UI server. Mock data lives in `tests/` only.
 
 ## Users
 
-The operator of one self-hosted Falkon install: an engineer who runs it with Docker Compose and shares it with a team. They use the UI to connect a code host, define Products, check that a Product's index is current, ask questions, and copy the connection command for a coding agent.
+1. **A teammate asking about code they do not know** comes first. They may never have heard "Product", "index" or "MCP", and should always see what to do next.
+2. **Whoever runs Falkon** connects a code host, defines Products, keeps them current and connects coding agents.
 
-Coding agents (Claude Code, Codex, VS Code Copilot) are the other audience. They talk to the engine's MCP endpoint, not to the UI.
+Coding agents use the engine's MCP endpoint, not this UI. On beta installs, testers sign in, accept a recording notice, and see only Ask, Search and Index health.
 
 ## Product Purpose
 
-Falkon is a self-hosted code context engine. It indexes a Product's repositories, serves search and read tools over MCP, and answers questions with citations to exact source lines, abstaining when the evidence is not there.
+Falkon is a self-hosted code context engine. It reads a Product's repositories, serves search and read tools over MCP, and answers questions with citations to exact lines, or says why it will not.
 
-The UI lets the operator:
+## Pages and their next step
 
-1. Set up a Product: connect a GitHub or GitHub Enterprise host with a token, name the Product, choose repositories and branches.
-2. See whether the Product is indexed and current, and sync now.
-3. Ask questions in chat and read the cited evidence.
-4. Connect an MCP client through the Connect page.
-
-Success: the operator sees at a glance whether a Product is current, gets a cited answer to a question, and connects an agent in one copy and paste.
+| Page | What it is for | Next step |
+|---|---|---|
+| Ask (`/<productId>/chat`, where `/` leads) | Ask, then check the proof. | Ask; then open a source or ask the next question. |
+| Ask before the first index | "Reading your code": progress per repository. | Choose a first question; it is asked once when reading finishes. |
+| Search | Exact words in the code. | Try an example, or "Ask about this". |
+| Connect an agent | Three steps: choose client, add Falkon, try it. | Copy the command, then paste the test question into the agent. |
+| Index health (`/status`) | Are answers up to date, what stopped, what still works. | Ask a question, Try again, Sync now, Replace access token or Choose repositories. |
+| Settings | Repositories, knowledge base, agent tools, delete. | Edit repositories. |
+| Setup (`/setup`) | Connect, name, choose repositories, review. | Start reading, then Ask. |
+| Sign-in, not found, error | One calm screen. | Sign in, Go to Ask, Try again. |
 
 ## Positioning
 
-Every answer is scoped to one Product and cites source at a recorded revision. Falkon reports gaps and partial results instead of guessing. No model sits on the MCP serving path; the chat and knowledge base are an optional layer over it.
+Every answer is scoped to one Product and cites source at a recorded revision. Falkon reports gaps instead of guessing.
 
 ## Operating Context
 
-- One install, one operator. There is no identity provider and no user accounts. The UI is reached by whoever can reach its port (compose binds it to 127.0.0.1), and its server holds the admin token. Exposing it beyond localhost needs a proxy that adds authentication.
-- MCP access is separate: `AUTH_MODE=none` (default) or `apiKey` on `/mcp/<product>`. The Connect page reads `AUTH_MODE` and `FALKON_MCP_URL` from the UI server's environment to show the right command.
-- Code hosts: GitHub, GitHub Enterprise Server, and generic git remotes defined in config. Other hosts and Jira or Confluence are out of scope.
-- Domain terms are defined in [CONTEXT.md](../../CONTEXT.md) (Product, productId, Evidence, Coverage gap, Knowledge base, and others). The UI uses them. Architecture: [docs/adr/0001-falkon-architecture.md](../../docs/adr/0001-falkon-architecture.md).
+- One self-hosted install. Without beta sign-in there are no user accounts: whoever reaches the port can use it, so wider exposure needs an authenticating proxy.
+- MCP access is `AUTH_MODE=none` or `apiKey`. Connect reads `AUTH_MODE` and `FALKON_MCP_URL`.
+- Code hosts: GitHub, GitHub Enterprise Server, and git remotes set in config.
+- Terms: [CONTEXT.md](../../CONTEXT.md). Architecture: [ADR 0001](../../docs/adr/0001-falkon-architecture.md).
+
+## Voice
+
+Plain sentences. Say what happened, what it means for the reader, and what to do.
+
+| Before | Now |
+|---|---|
+| "Connect a code host" | "Where does your code live?" |
+| "Start indexing" | "Start reading" |
+| "No index is published yet. Chat opens when the first one is ready." | "You can choose a question while you wait. Asking works as soon as a repository has been read." |
+| "Not enough evidence to answer" | "Falkon isn’t answering this one" |
+| A bare verdict as the headline, such as "Needs attention" | "Your code stopped updating" |
+
+Failures name what is still safe: "github.com refused this token, so nothing changed. The old token is still in place." When Falkon cannot tell: "Falkon could not confirm that the update started."
+
+## Domain words
+
+Explain them where a newcomer first meets them; do not rename them.
+
+- **Product** (name step): "A Product is a group of repositories that belong together, like everything behind one thing you ship."
+- **MCP** (Connect): "a standard way for an agent to use outside tools."
+- **Access token** (setup): "A password you create for one program, so Falkon can read your code."
+- **Index:** sentences mostly say Falkon "reads" code. "Index health", Details and Settings keep "index" and `productId`, without explanation there.
+
+Generation ids never appear; people see the index's age.
 
 ## Capabilities and Constraints
 
-- Surfaces: Product setup (`/setup`), Status, Chat, Connect, Settings, all scoped to one Product under `/<productId>/`.
-- Status stays state, not telemetry. Generation ids (`g-…`) never appear in the UI; people see the index age instead (rendered locally from the publish time, refreshed each minute). Status stays current from the Product event stream, with no polling. Status shows the verdict line with Sync now, six state facts (when the index was last published, indexed repositories, code host, sync, build, knowledge base), shortcuts to chat, search and connect, a repositories table, and gaps or errors only when present. No telemetry or charts.
-- Chat centers on a grounded answer with citations; unresolved targets, gaps, partial reasons and abstentions show when present.
-- Connect shows one command or config per client (Claude Code, Codex, VS Code Copilot), the tool list, and how to read an answer. It never shows a token: in apiKey mode the snippet refers to `FALKON_API_KEY` or a prompt.
-- A repository the connector skipped shows state Skipped.
-- Cross-product queries are outside the MVP.
+- The engine reports per-repository state and one percentage for the Product, not why a sync failed. The UI offers a new token as a likely fix and never says the old one was refused.
+- Status arrives by one event stream per Product; after Sync now the page also re-checks a limited number of times.
+- Suggested questions are built in the browser from repository names and cited files.
+- Connect never shows a key.
+- Not built: cross-Product questions, light theme, answer ratings, translations.
 
 ## Brand Commitments
 
-- The product name is **Falkon**.
-- The Falkon logo is approved and locked (2026-10-11): three swept bars forming an F and a stooping wing, with a Geist Semibold wordmark. SVG assets are in `public/brand/`.
-- Visual direction: the developer-tool category standard, executed at full craft. Quality bar: Vercel, Linear, Sourcegraph.
-- GitHub appears with its proper logo.
+The name is **Falkon**. The mark is the diving bird with a warm tail feather. Dark only. GitHub appears with its own logo.
 
 ## Product Principles
 
-1. **Trust before polish.** Show what the index contains and how current it is; never imply an answer is stronger than its evidence.
-2. **State, not telemetry.** Status answers "is this Product current?" and nothing more.
-3. **Evidence stays attached.** Every answer carries its citations, revisions, and gaps.
-4. **One Product at a time.** The Product is always the visible scope.
-5. **Use the domain's words.** Labels follow `CONTEXT.md`, not generic search or chatbot language.
-6. **Nothing synthetic.** No placeholder data, accounts or claims in the shipped UI.
+1. **Proof before polish.** Never imply an answer is stronger than its evidence.
+2. **One next step.** Each screen says what to do.
+3. **Every action answers.**
+4. **Do not claim what Falkon cannot see,** including whether an agent is connected.
+5. **One Product at a time,** always visible.
+6. **Nothing synthetic** in the shipped UI.
 
 ## Accessibility & Inclusion
 
-WCAG AA is the working floor: labeled state colors, visible focus, keyboard-operable tabs and menus, reduced-motion support.
+WCAG AA is the floor: 4.5:1 text, labelled state colours, visible focus, keyboard operation, reduced motion, phone layouts.

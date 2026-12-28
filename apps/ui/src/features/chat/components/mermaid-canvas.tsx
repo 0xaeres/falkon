@@ -102,7 +102,7 @@ export function Canvas({ svg, tall = false }: { svg: string; tall?: boolean }) {
   return (
     <div
       ref={viewport}
-      className="diagram-canvas relative cursor-grab touch-none overflow-hidden bg-background bg-[radial-gradient(circle,#27272a_1px,transparent_1px)] [background-size:16px_16px] select-none active:cursor-grabbing"
+      className="diagram-canvas relative cursor-grab touch-none overflow-hidden bg-background bg-[radial-gradient(circle,var(--border)_1px,transparent_1px)] [background-size:16px_16px] select-none active:cursor-grabbing"
       style={{ height: tall ? "100%" : (height ?? 280) }}
       onPointerDown={down}
       onPointerMove={move}
@@ -124,7 +124,7 @@ export function Canvas({ svg, tall = false }: { svg: string; tall?: boolean }) {
         dangerouslySetInnerHTML={{ __html: svg }}
       />
       <div
-        className="absolute right-2 bottom-2 flex items-center gap-0.5 rounded-lg border bg-card/90 p-0.5 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.8)] backdrop-blur"
+        className="absolute right-2 bottom-2 flex items-center gap-0.5 rounded-lg bg-popover/90 p-0.5 shadow-lift backdrop-blur"
         onPointerDown={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
       >

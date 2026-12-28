@@ -10,7 +10,6 @@ import {
 import { PathnameContext } from "next/dist/shared/lib/hooks-client-context.shared-runtime";
 import {
   WorkspaceShell,
-  deleteThreadFrom,
   useWorkspace,
 } from "../src/components/layout/workspace-shell";
 import { keys } from "../src/lib/api/client";
@@ -80,15 +79,15 @@ test("saved conversations render outside the main page navigation", () => {
     .map((m) => m[0])
     .join("");
   const history = html.match(
-    /<aside[^>]*aria-label="Chat history"[^>]*>[\s\S]*?<\/aside>/,
+    /<section[^>]*aria-label="Recent questions"[^>]*>[\s\S]*?<\/section>/,
   )?.[0];
   assert.ok(navigation);
   assert.ok(navigation.includes("Settings"));
   assert.ok(!navigation.includes("Saved conversation"));
-  assert.ok(!navigation.includes("New thread"));
+  assert.ok(!navigation.includes("New question"));
   assert.ok(history);
   assert.ok(history.includes("Saved conversation"));
-  assert.ok(history.includes("New thread"));
+  assert.ok(history.includes("New question"));
   assert.ok(history.includes('aria-current="page"'));
 });
 
@@ -121,12 +120,11 @@ test("a saved thread seeds useChat and renders its answers with citations", () =
     </AppRouterContext.Provider>,
   );
   assert.ok(html.includes("What calls POST /v1/refunds?"));
-  assert.ok(html.includes("Grounded answer"));
-  assert.ok(html.includes(`${answer.evidence.length} sources`));
+  assert.ok(html.includes(`Checked against ${answer.evidence.length} sources`));
   assert.ok(html.includes('aria-label="Read source 1"'));
 });
 
-test("rail navigation: Status, Chat, Search, Connect, then Settings, each resolving to a route; no Docs or Account", () => {
+test("sidebar navigation: Ask, Search, Connect an agent, Index health, then Settings, each resolving to a route; no Docs or Account", () => {
   const product = seedProducts[0];
   const html = renderToStaticMarkup(
     <AppRouterContext.Provider value={router}>
@@ -145,11 +143,12 @@ test("rail navigation: Status, Chat, Search, Connect, then Settings, each resolv
   const hrefs = [...nav.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
   assert.deepEqual(
     hrefs,
-    ["status", "chat", "search", "connect", "settings"].map(
-      (n) => `/${product.id}/${n}`,
-    ),
+    [
+      ...["chat", "search", "connect", "status", "settings"].map((n) => `/${product.id}/${n}`),
+      "/setup",
+    ],
   );
-  for (const href of hrefs)
+  for (const href of hrefs.slice(0, -1))
     assert.ok(
       existsSync(
         new URL(
@@ -160,13 +159,10 @@ test("rail navigation: Status, Chat, Search, Connect, then Settings, each resolv
       href,
     );
   assert.ok(!/Docs|Account/.test(nav));
-  assert.match(
-    nav,
-    /aria-current="page"[^>]*aria-label="Connect"|aria-label="Connect"[^>]*aria-current="page"/,
-  );
+  assert.match(nav, /aria-current="page"[^>]*href="\/[^"]+\/connect"/);
 });
 
-test("empty chat says answers cite exact source lines in N repositories, with no generation id", () => {
+test("an empty Ask says how many repositories it reads and that claims link to exact lines, with no generation id", () => {
   const product = seedProducts[0];
   const html = renderToStaticMarkup(
     <AppRouterContext.Provider value={router}>
@@ -193,43 +189,12 @@ test("empty chat says answers cite exact source lines in N repositories, with no
       </PathnameContext.Provider>
     </AppRouterContext.Provider>,
   );
-  assert.match(
-    html,
-    new RegExp(
-      `Answers cite exact source lines in ${product.repositories.length}\\s*(?:<!-- -->)?\\s*repositories\\.`,
-    ),
-  );
+  assert.match(html.replaceAll("<!-- -->", ""), new RegExp(`Reads ${product.repositories.length} repositories`));
+  assert.ok(html.includes("Every claim links to the exact line it came from"));
   assert.ok(!html.includes("pinned to"));
 });
 
-const flow = (pathname: string, fail = false) => {
-  const calls: string[] = [];
-  const run = deleteThreadFrom("alpha", "t1", pathname, {
-    remove: async (p, t) => {
-      calls.push(`remove ${p}/${t}`);
-      if (fail) throw new Error("boom");
-    },
-    refresh: async () => void calls.push("refresh"),
-    leave: (href) => calls.push(`leave ${href}`),
-  });
-  return { calls, run };
-};
-test("deleting the open thread removes it, refreshes the list, then leaves for the chat page", async () => {
-  const { calls, run } = flow("/alpha/chat/t1");
-  await run;
-  assert.deepEqual(calls, ["remove alpha/t1", "refresh", "leave /alpha/chat"]);
-});
-test("deleting another thread stays on the current page", async () => {
-  const { calls, run } = flow("/alpha/chat/t2");
-  await run;
-  assert.deepEqual(calls, ["remove alpha/t1", "refresh"]);
-});
-test("a failed delete rejects before refresh or redirect", async () => {
-  const { calls, run } = flow("/alpha/chat/t1", true);
-  await assert.rejects(run, /boom/);
-  assert.deepEqual(calls, ["remove alpha/t1"]);
-});
-test("each history row has a labelled trash button and the dialog is closed", () => {
+test("each recent question has a labelled delete button", () => {
   const product = seedProducts[0];
   const html = renderToStaticMarkup(
     <AppRouterContext.Provider value={router}>
@@ -251,5 +216,5 @@ test("each history row has a labelled trash button and the dialog is closed", ()
       </PathnameContext.Provider>
     </AppRouterContext.Provider>,
   );
-  assert.ok(html.includes('aria-label="Delete chat: Saved conversation"'));
+  assert.ok(html.includes('aria-label="Delete question: Saved conversation"'));
 });

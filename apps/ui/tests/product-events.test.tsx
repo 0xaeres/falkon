@@ -145,3 +145,16 @@ test("no polling remains in apps/ui/src: no refreshInterval, and the one setInte
   assert.deepEqual(hits(/refreshInterval/), []);
   assert.deepEqual(hits(/setInterval/), ["features/status/use-minute.ts"]);
 });
+
+test("the default timers run unbound: a browser throws on a timer called as a method of another object", () => {
+  FakeSource.all = [];
+  const receivers: unknown[] = [];
+  const close = connectProductEvents("/e", () => {}, () => {}, {
+    EventSource: FakeSource,
+    setTimeout: function (this: unknown) { receivers.push(this); return 1; } as never,
+    clearTimeout: function (this: unknown) { receivers.push(this); } as never,
+  });
+  FakeSource.all[0]!.fail(2);
+  close();
+  assert.deepEqual(receivers, [undefined, undefined]);
+});

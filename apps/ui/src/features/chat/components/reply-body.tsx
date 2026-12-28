@@ -1,8 +1,9 @@
 import type { Answer } from "@falkon/contracts";
 import { Markdown } from "../markdown";
+import { QuestionRow, QuestionRows } from "./question-row";
 
-/** A conversational reply: plain prose and a few things to ask. */
-export function ReplyBody({ answer }: { answer: Answer }) {
+/** A conversational reply: plain prose and a few questions, each asked with a click. */
+export function ReplyBody({ answer, onAsk }: { answer: Answer; onAsk: (question: string) => void }) {
   return (
     <>
       <div className="answer-prose">
@@ -13,13 +14,12 @@ export function ReplyBody({ answer }: { answer: Answer }) {
         ))}
       </div>
       {answer.suggestions.length > 0 && (
-        <div className="mt-3 text-[0.8125rem] text-muted-foreground">
-          <p className="font-medium text-foreground">Try asking</p>
-          <ul className="mt-1 list-disc pl-5">
+        <div className="-mx-4">
+          <QuestionRows title="Try asking">
             {answer.suggestions.map((suggestion) => (
-              <li key={suggestion}>{suggestion}</li>
+              <QuestionRow key={suggestion} text={suggestion} onAsk={() => onAsk(suggestion)} />
             ))}
-          </ul>
+          </QuestionRows>
         </div>
       )}
     </>

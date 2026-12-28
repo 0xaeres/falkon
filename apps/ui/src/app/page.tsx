@@ -9,7 +9,7 @@ async function Go(): Promise<null> {
     if (e instanceof SignInRequired) redirect("/account");
     throw e;
   });
-  redirect(first ? `/${first.id}/status` : "/setup");
+  redirect(first ? `/${first.id}/chat` : "/setup");
 }
 export default function Home() {
   return (

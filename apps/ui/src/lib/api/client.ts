@@ -26,6 +26,8 @@ export const keys = {
     `${base}/connections/${encodeURIComponent(connectionId)}/repositories/${encodeURIComponent(org)}/${encodeURIComponent(name)}/branches`,
   product: (id: string) => `${base}/products/${encodeURIComponent(id)}`,
   status: (id: string) => `${base}/products/${encodeURIComponent(id)}/status`,
+  token: (connectionId: string) =>
+    `${base}/connections/${encodeURIComponent(connectionId)}/token`,
   events: (id: string) => `${base}/products/${encodeURIComponent(id)}/events`,
   threads: (id: string) => `${base}/products/${encodeURIComponent(id)}/threads`,
   thread: (productId: string, threadId: string) =>
@@ -77,6 +79,7 @@ async function request<T>(
   schema: z.ZodType<T>,
   method = "GET",
   payload?: unknown,
+  redirect?: RequestRedirect,
 ): Promise<T> {
   const response = await check(
     await fetch(url, {
@@ -84,9 +87,15 @@ async function request<T>(
       headers: { "Content-Type": "application/json" },
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
       signal: AbortSignal.timeout(15000),
+      redirect,
     }),
   );
-  return schema.parse(await response.json());
+  try {
+    return schema.parse(await response.json());
+  } catch (cause) {
+    // The schema's own message is a list of fields: for `cause`, not for the page.
+    throw new Error("Falkon sent an answer this page can’t read. Reload the page. If it keeps happening, tell whoever runs Falkon: its web app and engine may be different versions.", { cause });
+  }
 }
 export const api = {
   products: (url = keys.products) => request(url, z.array(productSchema)),
@@ -109,8 +118,9 @@ export const api = {
   search: (url: string) => request(url, searchResponseSchema),
   threads: (url: string) => request(url, z.array(threadSummarySchema)),
   thread: (url: string) => request(url, threadSchema),
+  // The body carries a token: a redirect must not take it anywhere else.
   connect: (input: unknown) =>
-    request(`${base}/connections`, connectionSchema, "POST", input),
+    request(`${base}/connections`, connectionSchema, "POST", input, "error"),
   setup: (input: SetupRequest) =>
     request(keys.products, productSchema, "POST", input),
   edit: (id: string, input: EditRequest) =>
@@ -123,6 +133,19 @@ export const api = {
         signal: AbortSignal.timeout(15000),
       }),
     )),
+  /** Replaces one connection's access token. Saved means 204 and nothing else: a sign-in page answering 200 is not. */
+  replaceToken: async (connectionId: string, token: string) => {
+    const response = await check(
+      await fetch(keys.token(connectionId), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+        signal: AbortSignal.timeout(15000),
+        redirect: "error",
+      }),
+    );
+    if (response.status !== 204) throw new ApiError("Falkon could not confirm the change.", response.status);
+  },
   sync: (id: string, input: unknown) =>
     request(`${keys.product(id)}/sync`, statusSchema, "POST", input),
   knowledge: (id: string, input: KnowledgeActionRequest) =>

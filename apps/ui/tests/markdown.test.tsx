@@ -130,14 +130,14 @@ test("citation next to bold stays a button", () => {
   const html = render("The **refund flow** [1] posts.");
   assert.match(
     html,
-    /<strong>refund flow<\/strong> <button class="citation">1<\/button>/,
+    /<strong>refund flow<\/strong><\/span> <button class="citation">1<\/button>/,
   );
 });
 
 test("citation inside table cell stays a button", () => {
   assert.match(
     render("| a |\n|---|\n| x [2] |"),
-    /<td>x <button class="citation">2<\/button><\/td>/,
+    /<td><span data-proof="2">x<\/span> <button class="citation">2<\/button><\/td>/,
   );
 });
 
@@ -177,4 +177,47 @@ test("viewBoxOf reads a rendered diagram's natural size, zero when absent", () =
     height: 1200,
   });
   assert.deepEqual(viewBoxOf("<svg>ok</svg>"), { width: 0, height: 0 });
+});
+
+const proofs = (text: string) =>
+  [...render(text).matchAll(/<span data-proof="([^"]+)"[^>]*>([\s\S]*?)<\/span> ?<button/g)].map((m) => [m[1], m[2].replace(/<[^>]+>/g, "").trim()]);
+
+test("each citation marks the sentence it proves, from the last full stop or citation", () => {
+  assert.deepEqual(proofs("First thing. Two callers reach it [1] and the console. The handler checks `fraud` first [2]. Nothing else."), [
+    ["1", "Two callers reach it"],
+    ["2", "The handler checks fraud first"],
+  ]);
+  assert.deepEqual(proofs("It posts a refund [1]; the ledger stores it [2]."), [["1", "It posts a refund"], ["2", "the ledger stores it"]]);
+});
+
+test("a citation after the full stop proves the sentence before it; two in a row share one", () => {
+  assert.deepEqual(proofs("Before. It posts a refund. [1]"), [["1", "It posts a refund."]]);
+  assert.match(render("It posts a refund [1][2]."), /data-proof="1 2"/);
+  assert.match(render("It posts a refund [1] [2]."), /data-proof="1 2"/);
+  assert.deepEqual(proofs("Done. `foo` calls bar [1]."), [["1", "foo calls bar"]]);
+});
+
+test("formatting does not hide where a sentence ends", () => {
+  const lit = (text: string, id: number) =>
+    [...renderToStaticMarkup(<Markdown text={text} citations={{ 1: cite(1), 2: cite(2) }} lit={id} />).matchAll(/data-lit="true">([\s\S]*?)<\/span>/g)].map((m) => m[1].replace(/<[^>]+>/g, ""));
+  const bold = "**First claim [1].** Second claim [2].";
+  assert.deepEqual(lit(bold, 1), ["First claim"]);
+  assert.deepEqual(lit(bold, 2), ["Second claim"]);
+  assert.match(render(bold), /<strong>First claim<\/strong><\/span> <button class="citation">1<\/button><strong>\.<\/strong>/, "the number stands outside the bold words");
+  assert.deepEqual(lit("**Not proved.** Second claim [2].", 2), ["Second claim"]);
+  assert.deepEqual(lit("Intro. *One. Two* more [2].", 2), ["Two more"]);
+  assert.deepEqual(lit("**First claim.** [1] Second claim [2].", 1), ["First claim."]);
+  assert.deepEqual(lit("Bold **words [1] and more** follow [2].", 2), ["and more follow"]);
+  // A link is one piece, and its own full stop ends the sentence like any other.
+  assert.deepEqual(lit("[The docs say so.](https://example.com/a) Then it posts [2].", 2), ["Then it posts"]);
+  assert.deepEqual(lit("See [the v1. guide](https://example.com/a) for it [1]. Next [2].", 1), ["See the v1. guide for it"]);
+  // A dot inside code ends nothing.
+  assert.deepEqual(lit("It calls `refunds.` then `a. b()` once [1]. Next [2].", 1), ["It calls refunds. then a. b() once"]);
+  assert.deepEqual(lit("**`refunds.`** posts it [1].", 1), ["refunds. posts it"]);
+});
+
+test("only the open source's sentence is lit", () => {
+  const html = renderToStaticMarkup(<Markdown text="One [1]. Two [2]." citations={{ 1: cite(1), 2: cite(2) }} lit={2} />);
+  assert.match(html, /data-proof="2" data-lit="true"/);
+  assert.doesNotMatch(html, /data-proof="1" data-lit/);
 });
